@@ -54,6 +54,10 @@ function createWindow(): void {
   // Painting only once the renderer is ready avoids the white flash that makes
   // a launch feel slow even when it isn't.
   mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('closed', () => {
+    speedAbort?.abort()
+    mainWindow = null
+  })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url)
@@ -197,7 +201,7 @@ function registerIpc(): void {
     speedAbort = controller
     try {
       return await measureDownload(
-        (p) => event.sender.send('speed:progress', p),
+        (p) => sendToWindow(event.sender, 'speed:progress', p),
         controller.signal,
       )
     } catch (err) {
@@ -299,9 +303,18 @@ type Updater = (typeof import('electron-updater'))['autoUpdater']
 let updaterPromise: Promise<Updater> | null = null
 let updateState: UpdateState = { status: 'idle' }
 
+/**
+ * A timer or a long task can outlive the window it reports to (closed during
+ * the start-up update check, or a speed test). Sending to a destroyed
+ * webContents throws in the main process, so check first.
+ */
+function sendToWindow(wc: Electron.WebContents | undefined, channel: string, payload: unknown): void {
+  if (wc && !wc.isDestroyed()) wc.send(channel, payload)
+}
+
 function setUpdateState(next: UpdateState): void {
   updateState = next
-  mainWindow?.webContents.send('update:state', next)
+  sendToWindow(mainWindow?.webContents, 'update:state', next)
 }
 
 function getUpdater(): Promise<Updater> {

@@ -101,15 +101,15 @@ float soft_rect(float2 p, float2 half_size, float blur) {
 
 // The studio: a big softbox above, a strip to the left, a dim one behind.
 float3 studio(float3 r, float rough, float night) {
-    float3 zenith = lerp(float3(0.80, 0.83, 0.85), float3(0.105, 0.115, 0.125), night);
-    float3 horizon = lerp(float3(0.62, 0.60, 0.56), float3(0.045, 0.049, 0.053), night);
-    float3 floor_ = lerp(float3(0.42, 0.41, 0.38), float3(0.018, 0.019, 0.021), night);
+    float3 zenith = lerp(float3(0.40, 0.42, 0.44), float3(0.105, 0.115, 0.125), night);
+    float3 horizon = lerp(float3(0.27, 0.265, 0.25), float3(0.045, 0.049, 0.053), night);
+    float3 floor_ = lerp(float3(0.20, 0.195, 0.18), float3(0.018, 0.019, 0.021), night);
     float3 c = r.y > 0 ? lerp(horizon, zenith, sqrt(saturate(r.y))) : lerp(horizon, floor_, sqrt(saturate(-r.y)));
     float blur = 0.08 + rough * 1.6;
     float power = 1 / (1 + rough * 2.2);
     if (r.y > 0.02) {
         float2 above = r.xz / r.y;
-        c += soft_rect(above - float2(-0.5, 0.75), float2(0.95, 0.42), blur) * power * lerp(2.1, 1.7, night);
+        c += soft_rect(above - float2(-0.5, 0.75), float2(0.95, 0.42), blur) * power * lerp(1.5, 1.7, night);
         c += soft_rect(above - float2(1.7, -1.3), float2(0.5, 1.0), blur) * power * lerp(0.6, 0.75, night) * float3(0.86, 0.95, 1);
     }
     if (r.x < -0.05) {
@@ -206,7 +206,7 @@ float4 ps(VOut i) : SV_Target {
         float bar = column * smoothstep(0.18 - ya, 0.18 + ya, uv.y) * smoothstep(0.18 + height + ya, 0.18 + height - ya, uv.y);
         float3 color = value < 0 ? float3(0.82, 0.16, 0.12) : screen.rgb;
         float age = lerp(0.35, 1, (index + 1) / 12.0);
-        glow = color * bar * age * 1.25 + float3(0.012, 0.015, 0.016);
+        glow = color * bar * age * 0.62 + float3(0.012, 0.015, 0.016);
         glow *= value == 0 ? 0.25 : 1;
     } else if (kind == KIND_GLOBE) {
         float3 p = normalize(i.local);
@@ -236,11 +236,11 @@ float4 ps(VOut i) : SV_Target {
     float3 diffuse = base * (1 - metal);
     float sun = sunlight(i.world, normalize(i.nrm), i.pos.xy);
     float nl = saturate(dot(n, KEY_DIR));
-    float3 key = lerp(float3(2.5, 2.42, 2.28), float3(1.75, 1.78, 1.82), night);
+    float3 key = lerp(float3(1.72, 1.67, 1.58), float3(1.75, 1.78, 1.82), night);
     // Light from the room is weaker close to the table.
     float open = lerp(0.5, 1, saturate(i.world.y * 1.5 + 0.12 + saturate(n.y) * 0.45));
-    float3 sky = lerp(float3(0.74, 0.77, 0.80), float3(0.20, 0.215, 0.235), night);
-    float3 table = lerp(float3(0.50, 0.485, 0.45), float3(0.045, 0.048, 0.052), night);
+    float3 sky = lerp(float3(0.50, 0.525, 0.55), float3(0.20, 0.215, 0.235), night);
+    float3 table = lerp(float3(0.30, 0.29, 0.265), float3(0.045, 0.048, 0.052), night);
     float3 c = diffuse * lerp(table, sky, n.y * 0.5 + 0.5) * open;
     c += (diffuse / PI + f0 * ggx(n, v, KEY_DIR, max(rough, 0.16)) * 0.6) * key * nl * sun;
     c += env_brdf(f0, rough, nv) * studio(reflect(-v, n), rough, night) * open * lerp(0.75, 1, sun);

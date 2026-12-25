@@ -2,7 +2,9 @@
 
 #[cfg(windows)]
 pub mod d3d11;
+pub mod flat;
 pub mod governor;
 pub mod map;
 pub mod mesh;
 pub mod render;
+pub mod stage;

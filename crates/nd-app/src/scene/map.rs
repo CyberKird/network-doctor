@@ -81,7 +81,7 @@ impl Default for MapState {
             unplugged: [0.0; 3],
             packets: Vec::new(),
             bars: [0.0; BARS],
-            globe_turn: 0.35,
+            globe_turn: 3.35,
             yaw: 0.0,
             pitch: 0.0,
             accent: vec3(0.19, 0.64, 0.45),

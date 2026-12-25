@@ -566,7 +566,7 @@ impl<S: Scene> Painter<S> {
 
         let next = gpu.next_timer;
         let timing = gpu.timers.get(next).is_some_and(|t| !t.pending);
-        let mut previous = None;
+        let previous;
         let buffers = [Some(gpu.frame.clone()), Some(gpu.object.clone())];
         // SAFETY: every object belongs to this device and is alive for the whole block; the
         // constant buffer has the size of the struct copied into it.
@@ -575,7 +575,7 @@ impl<S: Scene> Painter<S> {
                 ctx.Begin(&gpu.timers[next].disjoint);
                 ctx.End(&gpu.timers[next].start);
             }
-            ctx.RSGetState(&mut previous);
+            previous = ctx.RSGetState().ok();
             ctx.UpdateSubresource(&gpu.frame, 0, None, (&raw const frame).cast(), 0, 0);
             ctx.VSSetConstantBuffers(0, Some(&buffers));
             ctx.PSSetConstantBuffers(0, Some(&buffers));

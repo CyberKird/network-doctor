@@ -12,7 +12,7 @@ gpui = { path = "../../vendor/gpui/crates/gpui" }
 gpui_platform = { path = "../../vendor/gpui/crates/gpui_platform" }
 anyhow = "1"
 bytemuck = { version = "1", features = ["derive"] }
-glam = "0.30"
+glam = { version = "0.30", features = ["bytemuck"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 unicode-segmentation = "1"

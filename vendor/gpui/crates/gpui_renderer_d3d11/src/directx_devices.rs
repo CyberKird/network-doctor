@@ -112,8 +112,17 @@ fn get_adapter(
     ID3D11DeviceContext,
     D3D_FEATURE_LEVEL,
 )> {
+    let force_warp = std::env::var_os("GPUI_FORCE_WARP").is_some_and(|value| value == "1");
     for adapter_index in 0.. {
-        let adapter: IDXGIAdapter1 = unsafe { dxgi_factory.EnumAdapters(adapter_index)?.cast()? };
+        // The software rasterizer comes last, for machines without a usable GPU.
+        let hardware = (!force_warp)
+            .then(|| unsafe { dxgi_factory.EnumAdapters(adapter_index) }.ok())
+            .flatten();
+        let is_last = hardware.is_none();
+        let adapter: IDXGIAdapter1 = match hardware {
+            Some(adapter) => adapter.cast()?,
+            None => unsafe { dxgi_factory.EnumWarpAdapter()? },
+        };
         if let Ok(desc) = unsafe { adapter.GetDesc1() } {
             let gpu_name = String::from_utf16_lossy(&desc.Description)
                 .trim_matches(char::from(0))
@@ -133,6 +142,9 @@ fn get_adapter(
         .log_err()
         {
             return Ok((adapter, device, context.unwrap(), feature_level));
+        }
+        if is_last {
+            anyhow::bail!("No Direct3D 11 device, not even the software one");
         }
     }
 

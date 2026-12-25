@@ -427,6 +427,13 @@ impl WindowsPlatform {
             .spawn(move |_| async move {
                 let vsync_provider = VSyncProvider::new();
                 let mut vblank = crate::vsync::MonitorVBlank::default();
+                // Under load, a frame request that waits for a time slice is a dropped frame.
+                unsafe {
+                    use windows::Win32::System::Threading::{
+                        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
+                    };
+                    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL).log_err();
+                }
                 worker.run(
                     || {
                         let window = all_windows.upgrade().and_then(|all| all.presentable());

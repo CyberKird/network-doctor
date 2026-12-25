@@ -499,9 +499,25 @@ impl Model {
         }
         self.repairing.checks.clear();
         if let Some(plan) = self.fake.as_ref().and_then(Fake::plan) {
-            self.repairing.checks.clone_from(&plan.checks);
-            self.repairing.plan.set(plan);
+            // Replayed one link at a time, the way a real check arrives.
+            let ticket = self.repairing.plan.begin();
             cx.notify();
+            cx.spawn(async move |this, cx| {
+                for check in plan.checks.clone() {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(800))
+                        .await;
+                    this.update(cx, |this, cx| {
+                        this.repairing.checks.push(check);
+                        cx.notify();
+                    })?;
+                }
+                this.update(cx, |this, cx| {
+                    this.repairing.plan.finish(ticket, Ok(plan));
+                    cx.notify();
+                })
+            })
+            .detach();
             return;
         }
         let job = self.engine.plan_repair();

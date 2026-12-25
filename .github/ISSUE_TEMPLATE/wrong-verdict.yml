@@ -1,0 +1,37 @@
+name: It is wrong about my network
+description: It says something is broken that works, or misses what is broken
+labels: [verdict]
+body:
+  - type: input
+    id: said
+    attributes:
+      label: What did the app say?
+      placeholder: The router does not answer
+    validations:
+      required: true
+  - type: textarea
+    id: truth
+    attributes:
+      label: What was really going on, and how do you know?
+    validations:
+      required: true
+  - type: textarea
+    id: network
+    attributes:
+      label: Your network
+      description: Cable or Wi-Fi, router model, provider, VPN, anything unusual
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: >
+        Diagnostics, "Copy the report", taken while the problem was there. It contains the addresses
+        and names of your network adapters. Remove what you do not want to be public.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: 5.0.0
+    validations:
+      required: true

@@ -1,0 +1,11 @@
+version: 4.2.1
+files:
+  - url: Network-Doctor-4.2.1-x64.dmg
+    sha512: MghqB0ltFjXhEOrFcOMK4S8XxBZRZVphYimQSOZJhHD6S6X6cf25kx6EXx1aj++R5EMvw0Ztk2bnkQSBkfYwvw==
+    size: 123309713
+  - url: Network-Doctor-4.2.1-arm64.dmg
+    sha512: yLk8YTBLz/Rh9WKRxL80xynkd3Uh4UxxCSPH52bW3jhIqrduOnpxaw0LsFOAW3iY5fwLzPcsyykEld3H5qBPOQ==
+    size: 121244706
+path: Network-Doctor-4.2.1-x64.dmg
+sha512: MghqB0ltFjXhEOrFcOMK4S8XxBZRZVphYimQSOZJhHD6S6X6cf25kx6EXx1aj++R5EMvw0Ztk2bnkQSBkfYwvw==
+releaseDate: '2026-12-13T00:10:56.497Z'

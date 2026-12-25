@@ -1,0 +1,12 @@
+version: 4.2.1
+files:
+  - url: Network-Doctor-4.2.1-x86_64.AppImage
+    sha512: +npHTrLsotmcIJukQhBXDCAa22muS+UYLtLaVzBEG+60vQQ1MT5dgexMKWIMqBJpzl8CcyTNkgBh9X91GXwVNA==
+    size: 128557194
+    blockMapSize: 135326
+  - url: Network-Doctor-4.2.1-amd64.deb
+    sha512: 3KLwBzkTSSfv5NR3R2FK0Zkbfke1/XnZcrqfg/kLxI0HKP2bfq8GIO2mX7PQyxnLP2rnHHMJPxWETJlaE028gw==
+    size: 101129936
+path: Network-Doctor-4.2.1-x86_64.AppImage
+sha512: +npHTrLsotmcIJukQhBXDCAa22muS+UYLtLaVzBEG+60vQQ1MT5dgexMKWIMqBJpzl8CcyTNkgBh9X91GXwVNA==
+releaseDate: '2026-12-13T00:07:07.028Z'

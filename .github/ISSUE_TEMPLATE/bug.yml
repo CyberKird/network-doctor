@@ -1,0 +1,42 @@
+name: Something does not work
+description: The app crashes, shows something wrong, or a repair fails
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be reproduced?
+      placeholder: |
+        1. Open Speed
+        2. Start the test
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: At the bottom of Settings
+      placeholder: 5.0.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows version
+      description: Press Win+R and type winver
+      placeholder: Windows 11, 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report or log
+      description: >
+        Diagnostics, "Copy the report", or the file from Settings, "Log for support". The report
+        contains the addresses and names of your network adapters. Remove what you do not want to be public.
+      render: text

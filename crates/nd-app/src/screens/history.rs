@@ -104,7 +104,10 @@ impl Page {
         let choose = segmented("range", name, 372.0, &ranges, model.range, cx, move |range, _, cx| {
             entity.update(cx, |m, cx| m.set_range(range, cx));
         });
-        let has = model.history.value.as_ref().is_some_and(|h| h.latency.iter().any(|p| p.internet_ms.is_some()));
+        let has = model.history.value.as_ref().is_some_and(|h| {
+            // Fewer points than this do not make a line.
+            h.latency.iter().filter(|p| p.internet_ms.is_some()).count() > 2
+        });
         let body = if has {
             div().h(px(210.)).child(self.latency.clone()).into_any_element()
         } else {

@@ -50,10 +50,10 @@ pub struct Chart {
 
 const AXIS: f32 = 22.0;
 
-/// The next round number above `value`: 1, 2, 5, 10, 20, 50 and so on.
+/// The next round number above `value`, whose half is round too: 1, 2, 4, 6, 10, 20 and so on.
 fn round_up(value: f32) -> f32 {
     let power = 10_f32.powf(value.max(1e-3).log10().floor());
-    [1.0, 2.0, 2.5, 5.0, 10.0].into_iter().map(|n| n * power).find(|n| *n >= value * 0.999).unwrap_or(value)
+    [1.0, 2.0, 4.0, 6.0, 10.0].into_iter().map(|n| n * power).find(|n| *n >= value * 0.999).unwrap_or(value)
 }
 
 impl Chart {
@@ -292,7 +292,7 @@ mod tests {
 
     #[test]
     fn scales_end_on_round_numbers() {
-        for (value, top) in [(0.9, 1.0), (13.0, 20.0), (21.0, 25.0), (47.0, 50.0), (430.0, 500.0), (100.0, 100.0)] {
+        for (value, top) in [(0.9, 1.0), (13.0, 20.0), (21.0, 40.0), (47.0, 60.0), (430.0, 600.0), (100.0, 100.0)] {
             assert!((round_up(value) - top).abs() < top * 1e-3, "{value}: {}", round_up(value));
         }
     }

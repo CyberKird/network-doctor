@@ -58,6 +58,8 @@ fn line(s: &Sample) -> String {
         .strftime("%Y-%m-%dT%H:%M:%S%:z")
         .to_string();
     let n = |v: Option<f32>| v.map(|v| format!("{}", (v * 10.0).round() / 10.0)).unwrap_or_default();
+    // A crawling line must not show up as 0.
+    let speed = |v: Option<f32>| v.map(|v| format!("{}", (v * 1000.0).round() / 1000.0)).unwrap_or_default();
     let mut f = vec![time];
     f.push(if s.home {
         "home".into()
@@ -68,7 +70,7 @@ fn line(s: &Sample) -> String {
     f.extend([n(Some(s.v4.loss_pct)), n(s.v4.ms)]);
     f.extend([n(s.v6.map(|v| v.loss_pct)), n(s.v6.and_then(|v| v.ms))]);
     // Empty when this check measured no speed. Repeating the last figure would not be honest evidence.
-    f.extend([n(s.v4.mbps), n(s.v6.and_then(|v| v.mbps))]);
+    f.extend([speed(s.v4.mbps), speed(s.v6.and_then(|v| v.mbps))]);
     f.extend([n(Some(s.router_loss_pct)), n(s.router_ms), n(s.dns_router_ms), n(s.dns_public_ms)]);
     f.push(if s.vpn { "yes" } else { "" }.into());
     f.push(
@@ -336,6 +338,9 @@ mod tests {
         let l = line(&sample(MonitorState::Loss));
         assert_eq!(l.split(',').count(), HEADER.split(',').count());
         assert!(l.contains(",home,loss,33.3,16,,,90,,0,1,,20,,small,,,,10.0.0.1,50,,provider\n"), "{l}");
+        let mut slow = sample(MonitorState::Slow);
+        slow.v4.mbps = Some(0.0312);
+        assert!(line(&slow).contains(",0.031,"), "{}", line(&slow));
     }
 
     #[test]

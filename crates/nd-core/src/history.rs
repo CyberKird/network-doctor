@@ -66,6 +66,11 @@ fn number(v: Option<f32>) -> String {
     v.map(|v| format!("{}", (v * 10.0).round() / 10.0)).unwrap_or_default()
 }
 
+/// Finer than latency: 0.04 Mb/s is a line that works, 0 is one that does not.
+fn speed_number(v: Option<f32>) -> String {
+    v.map(|v| format!("{}", (v * 1000.0).round() / 1000.0)).unwrap_or_default()
+}
+
 /// `minute,count,router,internet,loss`
 fn latency_line(at: Millis, b: &Bucket) -> String {
     let (r, i, l) = (number(b.router.get()), number(b.internet.get()), number(b.loss.get()));
@@ -87,7 +92,7 @@ fn speed_line(p: &SpeedPoint) -> String {
         SpeedSource::MonitorV4 => '4',
         SpeedSource::MonitorV6 => '6',
     };
-    format!("{},{source},{},{}\n", p.at, number(Some(p.download_mbps)), number(p.upload_mbps))
+    format!("{},{source},{},{}\n", p.at, speed_number(Some(p.download_mbps)), speed_number(p.upload_mbps))
 }
 
 fn parse_speed(line: &str) -> Option<SpeedPoint> {
@@ -125,6 +130,9 @@ fn thin(points: impl IntoIterator<Item = SpeedPoint>, step: Millis) -> Vec<Speed
     out
 }
 
+/// When, then router, internet and loss.
+pub type Latency = (Millis, Option<f32>, Option<f32>, Option<f32>);
+
 pub struct Recorder {
     latency: PathBuf,
     speed: PathBuf,
@@ -156,11 +164,7 @@ impl Recorder {
     }
 
     /// Adds many older values at once, in any order.
-    pub fn import(
-        &mut self,
-        latency: &[(Millis, Option<f32>, Option<f32>, Option<f32>)],
-        speed: &[SpeedPoint],
-    ) {
+    pub fn import(&mut self, latency: &[Latency], speed: &[SpeedPoint]) {
         let mut buckets: BTreeMap<Millis, Bucket> = BTreeMap::new();
         for &(at, router, internet, loss) in latency {
             buckets.entry(at.div_euclid(BUCKET) * BUCKET).or_default().add(1, router, internet, loss);
@@ -283,6 +287,17 @@ mod tests {
             (NOON, Some(3.0), Some(15.0), Some(50.0))
         );
         assert_eq!(h.latency[142].router_ms, None, "a gap stays a gap");
+    }
+
+    #[test]
+    fn a_crawling_line_is_not_written_down_as_a_dead_one() {
+        let p = SpeedPoint {
+            at: NOON,
+            source: SpeedSource::Test,
+            download_mbps: 0.047,
+            upload_mbps: Some(0.021),
+        };
+        assert_eq!(parse_speed(&speed_line(&p)), Some(p));
     }
 
     #[test]

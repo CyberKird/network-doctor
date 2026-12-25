@@ -1,5 +1,10 @@
 use std::{
+    io::ErrorKind,
     net::{IpAddr, SocketAddr, TcpStream},
+    sync::{
+        atomic::{AtomicU32, Ordering::Relaxed},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -67,6 +72,85 @@ pub fn ping(ip: IpAddr, count: u32, gap: Duration, cancel: &Cancel) -> Stats {
     Stats::of(count, &times)
 }
 
+/// The longest round trip to the internet seen so far, in microseconds. It says
+/// how long a missing answer is worth waiting for: a second and a half on a
+/// good line, the full time on one where answers take seconds.
+#[derive(Default)]
+pub struct Pace(AtomicU32);
+
+impl Pace {
+    const SHORTEST: Duration = Duration::from_millis(1500);
+
+    pub fn note(&self, ms: f32) {
+        self.0.fetch_max((ms * 1000.0).max(1.0) as u32, Relaxed);
+    }
+
+    /// None while nothing has answered.
+    pub fn slowest(&self) -> Option<Duration> {
+        Some(self.0.load(Relaxed)).filter(|us| *us > 0).map(|us| Duration::from_micros(us.into()))
+    }
+
+    fn patience(slowest: Option<Duration>) -> Duration {
+        slowest.map_or(PING_TIMEOUT, |s| (s * 6).clamp(Self::SHORTEST, PING_TIMEOUT))
+    }
+}
+
+/// Like `ping`, but a lost answer does not hold up the rest for longer than the
+/// line gives reason to. `far` means that the answers tell the pace of the line;
+/// those of the router do not, it can be fast while the internet crawls.
+pub fn paced(ip: IpAddr, count: u32, gap: Duration, cancel: &Cancel, pace: &Pace, far: bool) -> Stats {
+    paced_by(count, gap, cancel, pace, far, move || sys::echo(ip, None, PING_TIMEOUT))
+}
+
+fn paced_by(
+    count: u32,
+    gap: Duration,
+    cancel: &Cancel,
+    pace: &Pace,
+    far: bool,
+    echo: impl Fn() -> Echo + Clone + Send + 'static,
+) -> Stats {
+    let (tx, rx) = mpsc::channel();
+    let started = Instant::now();
+    for i in 0..count {
+        let (tx, cancel, echo) = (tx.clone(), cancel.clone(), echo.clone());
+        // Not scoped: one that still waits for its answer must not hold us up.
+        let _ = thread::Builder::new().stack_size(128 * 1024).spawn(move || {
+            thread::sleep((gap * i).saturating_sub(started.elapsed()));
+            let answer = if cancel.is_cancelled() { Echo::Lost } else { echo() };
+            let _ = tx.send((i as usize, answer));
+        });
+    }
+    drop(tx);
+
+    let own = Pace::default();
+    let mut answers = vec![None; count as usize];
+    while answers.contains(&None) && !cancel.is_cancelled() {
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok((i, answer)) => {
+                if let Echo::Reply(ms) = answer {
+                    own.note(ms);
+                    if far {
+                        pace.note(ms);
+                    }
+                }
+                answers[i] = Some(answer);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+        let patience = Pace::patience(own.slowest().max(pace.slowest()));
+        let settled =
+            |(i, a): (usize, &Option<Echo>)| a.is_some() || started.elapsed() > gap * i as u32 + patience;
+        if answers.iter().enumerate().all(settled) {
+            break;
+        }
+    }
+    let times: Vec<_> =
+        answers.iter().filter_map(|a| if let Some(Echo::Reply(ms)) = a { Some(*ms) } else { None }).collect();
+    Stats::of(count, &times)
+}
+
 pub fn once(ip: IpAddr) -> Option<f32> {
     match sys::echo(ip, None, PING_TIMEOUT) {
         Echo::Reply(ms) => Some(ms),
@@ -81,6 +165,14 @@ pub fn tcp(ip: IpAddr, port: u16, timeout: Duration) -> Option<f32> {
     Some(started.elapsed().as_secs_f32() * 1000.0)
 }
 
+/// Whether a machine is there: refusing a connection is an answer too.
+pub fn tcp_present(ip: IpAddr, port: u16) -> Attempt {
+    Box::new(move || match TcpStream::connect_timeout(&SocketAddr::new(ip, port), TCP_TIMEOUT) {
+        Ok(_) => true,
+        Err(e) => e.kind() == ErrorKind::ConnectionRefused,
+    })
+}
+
 /// The system repeats a lost request after one, three and seven seconds.
 pub const TCP_TIMEOUT: Duration = Duration::from_secs(8);
 
@@ -93,7 +185,14 @@ pub fn tcp_attempt(ip: IpAddr, port: u16) -> Attempt {
 /// Tries everything at once and returns with the first success. Patience only
 /// costs time when all of them fail.
 pub fn any(attempts: impl IntoIterator<Item = Attempt>) -> bool {
-    let (tx, rx) = std::sync::mpsc::channel();
+    first(attempts.into_iter().map(|a| move || a().then_some(()))).is_some()
+}
+
+/// The same for questions with an answer.
+pub fn first<T: Send + 'static>(
+    attempts: impl IntoIterator<Item = impl FnOnce() -> Option<T> + Send + 'static>,
+) -> Option<T> {
+    let (tx, rx) = mpsc::channel();
     for attempt in attempts {
         let tx = tx.clone();
         thread::spawn(move || {
@@ -101,7 +200,7 @@ pub fn any(attempts: impl IntoIterator<Item = Attempt>) -> bool {
         });
     }
     drop(tx);
-    rx.into_iter().any(|ok| ok)
+    rx.into_iter().flatten().next()
 }
 
 #[cfg(test)]
@@ -115,5 +214,45 @@ mod tests {
         let s = Stats::of(4, &[20.0]);
         assert_eq!((s.ms, s.jitter_ms, s.loss_pct()), (Some(20.0), 0.0, 75.0));
         assert_eq!(Stats::of(3, &[]).loss_pct(), 100.0);
+    }
+
+    /// Eight pings, 50 ms apart; `reply` gives the answer time of each in ms.
+    fn line(pace: &Pace, far: bool, reply: fn(u32) -> Option<u64>) -> (Stats, Duration) {
+        let next = std::sync::Arc::new(AtomicU32::new(0));
+        let started = Instant::now();
+        let stats = paced_by(8, Duration::from_millis(50), &Cancel::default(), pace, far, move || {
+            let ms = reply(next.fetch_add(1, Relaxed));
+            thread::sleep(ms.map_or(PING_TIMEOUT, Duration::from_millis));
+            ms.map_or(Echo::Lost, |ms| Echo::Reply(ms as f32))
+        });
+        (stats, started.elapsed())
+    }
+
+    #[test]
+    fn a_lost_ping_holds_up_a_good_line_only_briefly() {
+        let (s, took) = line(&Pace::default(), true, |i| (i != 7).then_some(20));
+        assert_eq!((s.sent, s.lost), (8, 1));
+        assert!((1800..2600).contains(&took.as_millis()), "{took:?}");
+    }
+
+    #[test]
+    fn late_answers_on_a_bad_line_still_count() {
+        // The first ones say that this line takes its time.
+        let (s, took) = line(&Pace::default(), true, |i| Some(if i < 4 { 900 } else { 4200 }));
+        assert_eq!(s.lost, 0, "{took:?}");
+    }
+
+    #[test]
+    fn silence_is_only_cut_short_when_others_answer() {
+        let pace = Pace::default();
+        let (s, took) = line(&pace, true, |_| None);
+        assert_eq!(s.lost, 8);
+        assert!(took >= PING_TIMEOUT, "{took:?}");
+        // The router answers at once, which says nothing about the internet.
+        assert_eq!(line(&pace, false, |_| Some(1)).0.lost, 0);
+        assert_eq!(pace.slowest(), None);
+        pace.note(30.0);
+        let (s, took) = line(&pace, true, |_| None);
+        assert!(s.lost == 8 && took < Duration::from_secs(3), "{took:?}");
     }
 }

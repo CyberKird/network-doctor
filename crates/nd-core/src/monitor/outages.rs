@@ -129,7 +129,11 @@ impl Tracker {
     }
 
     /// Adds what another tracker saw, before our own first record of it.
-    pub fn merge(&mut self, other: Self) -> usize {
+    pub fn merge(&mut self, mut other: Self) -> usize {
+        // While both were running they saw the same ones; ours count.
+        let until = |o: &Outage| o.end.unwrap_or(Millis::MAX);
+        let ours = &self.data.outages;
+        other.data.outages.retain(|o| !ours.iter().any(|m| m.start <= until(o) && o.start <= until(m)));
         let count = other.data.outages.len();
         for (day, time) in other.data.days {
             let mine = self.data.days.entry(day).or_default();
@@ -239,6 +243,17 @@ mod tests {
         feed(&mut t, &[(0, Ok), (1, Down), (2, Down)]);
         t.save();
         assert_eq!(Tracker::open(dir.join("crash.json")).list()[0].end, end);
+    }
+
+    #[test]
+    fn an_outage_both_trackers_saw_counts_once() {
+        let dir = test_dir("outages-merge");
+        let mut t = Tracker::open(dir.join("o.json"));
+        feed(&mut t, &[(10, Ok), (11, Down), (13, Ok)]);
+        let mut old = Tracker::open(dir.join("old.json"));
+        feed(&mut old, &[(0, Ok), (1, Loss), (2, Ok), (10, Ok), (11, Ok), (12, Down), (14, Ok)]);
+        assert_eq!(t.merge(old), 1);
+        assert_eq!(t.list().iter().map(|o| o.start).collect::<Vec<_>>(), [T0 + EVERY, T0 + 11 * EVERY]);
     }
 
     #[test]

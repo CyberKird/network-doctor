@@ -1,6 +1,7 @@
 use std::{
     net::{IpAddr, Ipv4Addr},
     sync::{
+        Arc,
         atomic::{AtomicBool, Ordering::Relaxed},
         mpsc,
     },
@@ -10,8 +11,8 @@ use std::{
 
 use crate::{
     Error, dns, http,
-    job::Worker,
-    ping::{self, Attempt, Stats, tcp_attempt},
+    job::{Cancel, Worker},
+    ping::{self, Attempt, Pace, Stats, tcp_attempt, tcp_present},
     sys::{self, Iface, IfaceKind, Route},
     types::*,
 };
@@ -23,21 +24,39 @@ pub fn online() -> bool {
     ping::any(pings.into_iter().chain(dns::PUBLIC_V4.map(|ip| tcp_attempt(ip, 443))))
 }
 
-fn tcp_online() -> bool {
-    ping::any(dns::PUBLIC_V4.map(|ip| tcp_attempt(ip, 443)))
+/// How long the quickest public server takes to open a connection, in ms.
+fn tcp_round_trip() -> Option<f32> {
+    ping::first(dns::PUBLIC_V4.map(|ip| move || ping::tcp(ip, 443, ping::TCP_TIMEOUT)))
 }
 
+/// Asking for the address of the router makes the system forget it first, and
+/// what is sent meanwhile gets lost: our own pings, and the user's game. So it
+/// is asked last, after everything we send at the start is out.
+const BEFORE_ASKING_THE_WIRE: Duration = Duration::from_millis(2300);
+
 /// A router that ignores ping still has a page, a DNS service, or at least an
-/// address on the wire.
-pub fn router_present(route: Route) -> bool {
+/// address on the wire. `in_doubt` says whether the last one is still worth asking for.
+pub fn router_present(route: Route, in_doubt: impl Fn() -> bool + Send + 'static) -> bool {
     let ip = IpAddr::V4(route.gateway);
-    ping::any([
-        Box::new(move || ping::once(ip).is_some()) as Attempt,
-        Box::new(move || sys::router_on_wire(&route)),
-        tcp_attempt(ip, 80),
-        tcp_attempt(ip, 443),
-        tcp_attempt(ip, 53),
-    ])
+    let found = Arc::new(AtomicBool::new(false));
+    let noting = |attempt: Attempt| {
+        let found = found.clone();
+        Box::new(move || {
+            let yes = attempt();
+            found.fetch_or(yes, Relaxed);
+            yes
+        }) as Attempt
+    };
+    let wire = {
+        let found = found.clone();
+        Box::new(move || {
+            thread::sleep(BEFORE_ASKING_THE_WIRE);
+            !found.load(Relaxed) && in_doubt() && sys::router_on_wire(&route)
+        }) as Attempt
+    };
+    let ping = noting(Box::new(move || ping::once(ip).is_some()));
+    let pages = [80, 443, 53].map(|port| noting(tcp_present(ip, port)));
+    ping::any([ping, wire].into_iter().chain(pages))
 }
 
 /// Answers at once when all is well, and is patient when it is not: every
@@ -46,7 +65,7 @@ pub fn quick(route: Option<Route>) -> QuickCheck {
     enum Said {
         Router(Option<f32>),
         Internet(Option<f32>),
-        Tcp(bool),
+        Tcp(Option<f32>),
         LoginPage(bool),
         RouterPresent(bool),
     }
@@ -63,10 +82,11 @@ pub fn quick(route: Option<Route>) -> QuickCheck {
     for ip in dns::PUBLIC_V4 {
         ask(Box::new(move || Said::Internet(ping::once(ip))));
     }
-    ask(Box::new(|| Said::Tcp(tcp_online())));
+    ask(Box::new(|| Said::Tcp(tcp_round_trip())));
 
     // Usually long enough for a good line. After that it is worth asking why.
-    let suspicious = Instant::now() + Duration::from_millis(1200);
+    let started = Instant::now();
+    let suspicious = Duration::from_millis(1200);
     let mut investigating = false;
     let mut router: Option<Option<f32>> = route.is_none().then_some(None);
     let (mut internet_ms, mut silent, mut tcp, mut login, mut present) = (None, 0, None, None, None);
@@ -76,7 +96,7 @@ pub fn quick(route: Option<Route>) -> QuickCheck {
             Ok(Said::Router(ms)) => router = Some(ms),
             Ok(Said::Internet(Some(ms))) => internet_ms = internet_ms.or(Some(ms)),
             Ok(Said::Internet(None)) => silent += 1,
-            Ok(Said::Tcp(open)) => tcp = Some(open),
+            Ok(Said::Tcp(ms)) => tcp = Some(ms),
             Ok(Said::LoginPage(yes)) => login = Some(yes),
             Ok(Said::RouterPresent(yes)) => present = Some(yes),
             Err(_) => {}
@@ -89,21 +109,30 @@ pub fn quick(route: Option<Route>) -> QuickCheck {
             }
             continue;
         }
-        let pings_done = silent == dns::PUBLIC_V4.len();
-        if pings_done && tcp == Some(true) || login == Some(true) {
+        if login == Some(true) {
             break;
+        }
+        let pings_done = silent == dns::PUBLIC_V4.len();
+        if let Some(Some(ms)) = tcp {
+            // Connections open, so the line is alive and a ping would be back by now.
+            // A login page may be what opened them, so its answer is awaited too.
+            let line = Duration::from_secs_f32(ms / 1000.0);
+            let blocked = pings_done || started.elapsed() > suspicious.max(line * 6);
+            let asked_long_enough = started.elapsed() > Duration::from_secs(3).max(line * 12);
+            if blocked && (login.is_some() || asked_long_enough) {
+                break;
+            }
         }
         if let Some(route) = route
             && !investigating
-            && tcp != Some(true)
-            && Instant::now() > suspicious
+            && started.elapsed() > suspicious
         {
             investigating = true;
             ask(Box::new(|| Said::LoginPage(http::behind_login_page())));
-            ask(Box::new(move || Said::RouterPresent(router_present(route))));
+            ask(Box::new(move || Said::RouterPresent(router_present(route, || true))));
         }
         if pings_done
-            && tcp == Some(false)
+            && tcp == Some(None)
             && (route.is_none() || investigating && login.is_some() && present.is_some())
         {
             break;
@@ -111,7 +140,7 @@ pub fn quick(route: Option<Route>) -> QuickCheck {
     }
 
     let router_ms = router.flatten();
-    let online = internet_ms.is_some() || tcp == Some(true);
+    let online = internet_ms.is_some() || matches!(tcp, Some(Some(_)));
     let verdict = match internet_ms {
         _ if login == Some(true) => Verdict::LoginPage,
         Some(ms) if ms >= SLOW_MS => Verdict::HighLatency,
@@ -190,6 +219,31 @@ pub fn info(iface: Iface) -> InterfaceInfo {
     }
 }
 
+/// Work whose answer may turn out not to matter, so nobody has to wait for it.
+fn later<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> mpsc::Receiver<T> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    rx
+}
+
+/// Its answer, if it comes before `end` and before the user gives up.
+fn answer<T>(rx: &mpsc::Receiver<T>, cancel: &Cancel, end: Instant) -> Option<T> {
+    loop {
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(v) => return Some(v),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+            Err(mpsc::RecvTimeoutError::Timeout) if cancel.is_cancelled() || Instant::now() > end => {
+                return None;
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
+}
+
+/// Longer than any single question takes.
+const LONGEST: Duration = Duration::from_secs(15);
 const PINGS: u32 = 8;
 const GAP: Duration = Duration::from_millis(250);
 
@@ -210,25 +264,46 @@ pub fn full(cx: &Worker<DiagnosisStep>, route: Option<Route>) -> Result<Diagnosi
         targets.insert(0, (Target::Router, Some(IpAddr::V4(g))));
     }
 
+    let started = Instant::now();
+    let pace = Arc::new(Pace::default());
     // Names cannot be looked up without a connection, so there is no point in waiting for them.
     let offline = AtomicBool::new(false);
-    let give_up = || offline.load(Relaxed) || cx.cancel.is_cancelled();
-    let (readings, dns_works, online, login_page, router_present) = thread::scope(|s| {
+    let give_up = || {
+        // On a line that answers, servers that stay silent for this long are not just late.
+        let late = pace.slowest().is_some_and(|s| started.elapsed() > dns::PATIENCE.max(s * 20));
+        late || offline.load(Relaxed) || cx.cancel.is_cancelled()
+    };
+    let login = later(http::behind_login_page);
+    let router = later({
+        let pace = pace.clone();
+        move || route.is_some_and(|r| router_present(r, move || pace.slowest().is_none()))
+    });
+    let tcp = later({
+        let pace = pace.clone();
+        move || {
+            let ms = tcp_round_trip();
+            // Pings say it better: a connection that had to ask twice looks slow.
+            if let (Some(ms), None) = (ms, pace.slowest()) {
+                pace.note(ms);
+            }
+            ms.is_some()
+        }
+    });
+    let (readings, dns_works, online) = thread::scope(|s| {
         let dns_works = s.spawn(|| {
             let works = dns::works(&give_up);
             cx.report(DiagnosisStep::Dns { works });
             works
         });
-        let tcp = s.spawn(tcp_online);
-        let login = s.spawn(http::behind_login_page);
-        let router = s.spawn(|| route.is_some_and(router_present));
         let threads: Vec<_> = targets
             .into_iter()
             .map(|(target, address)| {
-                let give_up = &give_up;
+                let (give_up, pace) = (&give_up, &pace);
                 s.spawn(move || {
                     let address = address.or_else(|| dns::resolve("google.com", give_up));
-                    let stats = address.map_or(Stats::DEAD, |ip| ping::ping(ip, PINGS, GAP, &cx.cancel));
+                    let far = target != Target::Router;
+                    let stats =
+                        address.map_or(Stats::DEAD, |ip| ping::paced(ip, PINGS, GAP, &cx.cancel, pace, far));
                     let reading = Reading {
                         target,
                         address,
@@ -243,19 +318,25 @@ pub fn full(cx: &Worker<DiagnosisStep>, route: Option<Route>) -> Result<Diagnosi
             .collect();
         let mut readings: Vec<(Reading, Stats)> = Vec::new();
         let mut online = false;
-        let mut tcp = Some(tcp);
         for (i, t) in threads.into_iter().enumerate() {
             // The website is last, and the only one that needs a name.
             if i + 1 == usize::from(gateway.is_some()) + 3 {
                 let reached = readings.iter().any(|(r, _)| r.target != Target::Router && r.ms.is_some());
-                online = reached || tcp.take().is_some_and(|t| t.join().unwrap_or(false));
+                online = reached || answer(&tcp, &cx.cancel, started + LONGEST).unwrap_or(false);
                 offline.store(!online, Relaxed);
             }
             readings.extend(t.join().ok());
         }
-        let done = |t: thread::ScopedJoinHandle<'_, bool>| t.join().unwrap_or(false);
-        (readings, done(dns_works), online, done(login), done(router))
+        (readings, dns_works.join().unwrap_or(false), online)
     });
+    // Usually there by now. A login page answers at once, or it could not show itself.
+    let patience = match pace.slowest() {
+        Some(s) if online => Duration::from_secs(3).max(s * 12).min(LONGEST),
+        _ => LONGEST,
+    };
+    let login_page = answer(&login, &cx.cancel, started + patience).unwrap_or(false);
+    // Being online settles it.
+    let router_present = online || answer(&router, &cx.cancel, started + LONGEST).unwrap_or(false);
     cx.check()?;
 
     let of = |router: bool| {
@@ -316,7 +397,10 @@ pub fn plan_repair(
         check(Link::Adapter, LinkState::Works);
         cx.check()?;
 
-        if !check(Link::Router, if router_present(route) { LinkState::Works } else { LinkState::Silent }) {
+        if !check(
+            Link::Router,
+            if router_present(route, || true) { LinkState::Works } else { LinkState::Silent },
+        ) {
             break 'walk (Verdict::RouterSilent, Some(RepairAction::Tool(ToolId::RestartAdapter)));
         }
         cx.check()?;

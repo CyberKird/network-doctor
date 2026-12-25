@@ -44,7 +44,9 @@ const NAMES: [&str; 4] = ["github.com", "wikipedia.org", "stackoverflow.com", "c
 
 #[derive(Default)]
 struct Requests {
-    stop: bool,
+    /// Of the monitor that runs now. Each start gets its own, so that a request
+    /// to stop cannot be missed when a new start follows at once.
+    run: Cancel,
     check_now: bool,
     network_changed: bool,
     settings_changed: bool,
@@ -77,13 +79,17 @@ impl Control {
     }
 
     pub fn stop(&self) {
-        self.ask(|r| r.stop = true);
+        self.ask(|r| r.run.cancel());
     }
 
-    /// Before a new start, so that an old request to stop does not end it at once.
-    pub fn reset(&self) {
-        let mut r = self.lock();
-        *r = Requests { watched: r.watched, ..Requests::default() };
+    /// Stops what still runs. Returns what tells the new monitor to stop.
+    pub fn start(&self) -> Cancel {
+        let run = Cancel::default();
+        self.ask(|r| {
+            r.run.cancel();
+            *r = Requests { run: run.clone(), watched: r.watched, ..Requests::default() };
+        });
+        run
     }
 
     pub fn check_now(&self) {
@@ -106,11 +112,11 @@ impl Control {
         });
     }
 
-    fn wait(&self, time: Duration) -> Woken {
+    fn wait(&self, time: Duration, run: &Cancel) -> Woken {
         let end = Instant::now() + time;
         let mut r = self.lock();
         loop {
-            if r.stop {
+            if run.is_cancelled() {
                 return Woken::Stop;
             }
             if std::mem::take(&mut r.check_now) {
@@ -151,8 +157,8 @@ struct Monitor<'a> {
     saved_at: Instant,
 }
 
-pub fn run(core: &Core) {
-    let mut m = Monitor::new(core);
+pub fn run(core: &Core, cancel: Cancel) {
+    let mut m = Monitor::new(core, cancel);
     let mut check_now = false;
     let mut pings = 3;
     loop {
@@ -161,12 +167,18 @@ pub fn run(core: &Core) {
         let suspected = m.check(&settings, pings, check_now);
         // A suspicion gets a closer look, with enough pings that one more loss does not decide.
         pings = if suspected { 10 } else { 3 };
-        let pause = if suspected { RECHECK } else { Duration::from_secs(settings.ping_seconds.into()) };
+        let watched = settings.speed_minutes > 0 && core.control.lock().watched;
+        let usual = Duration::from_secs(settings.ping_seconds.into());
+        let pause = match (suspected, watched) {
+            (true, _) => RECHECK,
+            (_, true) => usual.min(WATCHED),
+            _ => usual,
+        };
 
         let mut left = pause.saturating_sub(started.elapsed()).max(Duration::from_secs(1));
         check_now = loop {
             let before = now();
-            match core.control.wait(left) {
+            match core.control.wait(left, &m.cancel) {
                 Woken::Stop => {
                     m.finish();
                     return;
@@ -183,10 +195,13 @@ pub fn run(core: &Core) {
 }
 
 impl<'a> Monitor<'a> {
-    fn new(core: &'a Core) -> Self {
+    fn new(core: &'a Core, cancel: Cancel) -> Self {
         let today = LocalTime::new(now());
         let mut recent = [VecDeque::new(), VecDeque::new()];
-        let mut spent = 0;
+        let points = core.history().speed_since(now() - 24 * 3_600_000);
+        let of_today =
+            |p: &&SpeedPoint| p.source != SpeedSource::Test && LocalTime::new(p.at).day == today.day;
+        let spent = points.iter().filter(of_today).count() as u64 * SMALL_PROBE;
         for p in core.history().load(Range::Week, now()).speed {
             let stack = match p.source {
                 SpeedSource::MonitorV4 => 0,
@@ -194,13 +209,10 @@ impl<'a> Monitor<'a> {
                 SpeedSource::Test => continue,
             };
             push(&mut recent[stack], p.download_mbps);
-            if LocalTime::new(p.at).day == today.day {
-                spent += SMALL_PROBE;
-            }
         }
         Self {
             core,
-            cancel: Cancel::default(),
+            cancel,
             state: MonitorState::Pending,
             suspected: None,
             was_home: false,
@@ -232,7 +244,14 @@ impl<'a> Monitor<'a> {
                 true
             }
             Some(Home { mac: Some(known), .. }) if mac.is_some() => mac.as_deref() == Some(&known),
-            Some(home) => home.gateway == route.gateway,
+            Some(home) => {
+                let same = home.gateway == route.gateway;
+                // It did not say its address at first. From now on it can be told from others.
+                if same && home.mac.is_none() && mac.is_some() {
+                    self.core.change_private(|p| p.home = Some(Home { mac, ..home })).ok();
+                }
+                same
+            }
         };
         self.was_home = is_home;
         is_home
@@ -268,7 +287,7 @@ impl<'a> Monitor<'a> {
         let v4_tcp =
             !v4.answered() && gateway.is_some() && any(dns::PUBLIC_V4.map(|ip| tcp_attempt(ip, 443)));
         let router_reachable =
-            router.answered() || v4_tcp || route.is_some_and(|r| diagnose::router_present(r));
+            router.answered() || v4_tcp || route.is_some_and(|r| diagnose::router_present(r, || true));
 
         let partly_lost = |s: &Stats| s.lost > 0 && !(v4_tcp && !s.answered());
         let losing = partly_lost(&v4) || v6.as_ref().is_some_and(|s| s.answered() && s.lost > 0);
@@ -297,6 +316,10 @@ impl<'a> Monitor<'a> {
 
         let online = v4.answered() || v4_tcp || v6.as_ref().is_some_and(Stats::answered);
         let probed = if online { self.probe_speed(settings, check_now, has_v6) } else { None };
+        // Whatever was cut short looks like an outage.
+        if self.cancel.is_cancelled() {
+            return false;
+        }
 
         // An old figure says nothing about a stack that just died.
         let known = |ms: Option<f32>, alive: bool| if probed.is_some() || alive { ms } else { None };
@@ -516,18 +539,27 @@ mod tests {
     #[test]
     fn wakes_for_a_request_and_keeps_none_of_it() {
         let c = Arc::new(Control::default());
+        let run = c.start();
         let other = c.clone();
         thread::spawn(move || {
             thread::sleep(Duration::from_millis(30));
             other.check_now();
         });
         let started = Instant::now();
-        assert!(matches!(c.wait(Duration::from_secs(30)), Woken::Now));
+        assert!(matches!(c.wait(Duration::from_secs(30), &run), Woken::Now));
         assert!(started.elapsed() < Duration::from_secs(5));
-        assert!(matches!(c.wait(Duration::from_millis(5)), Woken::Timer));
+        assert!(matches!(c.wait(Duration::from_millis(5), &run), Woken::Timer));
         c.stop();
-        assert!(matches!(c.wait(Duration::from_secs(30)), Woken::Stop));
-        c.reset();
-        assert!(matches!(c.wait(Duration::from_millis(5)), Woken::Timer));
+        assert!(matches!(c.wait(Duration::from_secs(30), &run), Woken::Stop));
+    }
+
+    #[test]
+    fn off_and_on_again_at_once_leaves_one_monitor() {
+        let c = Control::default();
+        let old = c.start();
+        c.stop();
+        let new = c.start();
+        assert!(matches!(c.wait(Duration::from_secs(30), &old), Woken::Stop));
+        assert!(matches!(c.wait(Duration::from_millis(5), &new), Woken::Timer));
     }
 }

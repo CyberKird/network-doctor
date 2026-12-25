@@ -54,7 +54,7 @@ pub fn classify(f: &Facts) -> MonitorState {
         return if slow(f.v6_mbps) { Slow } else { V6only };
     }
     // All pings lost while traffic flows means ping is blocked, not that packets are lost.
-    let partial = |loss: f32| loss < 100.0 && loss >= LOSS_LIMIT;
+    let partial = |loss: f32| (LOSS_LIMIT..100.0).contains(&loss);
     if partial(f.v4_loss) || f.v6_loss.is_some_and(partial) {
         return Loss;
     }

@@ -94,6 +94,11 @@ fn live_monitor() {
         "CPU in {minutes} min: {used:?} = {:.4}% of one core",
         used.as_secs_f64() / (minutes as f64 * 0.6)
     );
+    engine.update_settings(|s| s.monitor.enabled = false);
+    std::thread::sleep(Duration::from_secs(5));
+    let before = cpu_time();
+    std::thread::sleep(Duration::from_secs(60));
+    println!("CPU in a minute with the monitor off: {:?}", cpu_time() - before);
     println!("history: {:?}", block_on(engine.history(crate::Range::Day)).unwrap().latency.last());
     println!("report: {:?}", block_on(engine.report(1)));
     println!(
@@ -104,5 +109,46 @@ fn live_monitor() {
     engine.shutdown();
     for f in std::fs::read_dir(&*dir).unwrap().flatten() {
         println!("{:?} {} bytes", f.file_name(), f.metadata().unwrap().len());
+    }
+}
+
+/// Whether pings get lost on the line or in this program.
+#[test]
+#[ignore = "uses the real network"]
+fn live_pings() {
+    use std::{thread, time::Duration};
+    let router = sys::default_route().map(|r| r.gateway.into());
+    let targets: Vec<std::net::IpAddr> = router.into_iter().chain(dns::PUBLIC_V4).collect();
+    for together in [false, true] {
+        let mut lost = vec![Vec::new(); targets.len()];
+        for round in 0..150 {
+            let one = |ip| (sys::echo(ip, None, Duration::from_secs(2)), Instant::now());
+            let answers: Vec<_> = if together {
+                thread::scope(|s| {
+                    let t: Vec<_> = targets.iter().map(|ip| s.spawn(move || one(*ip))).collect();
+                    t.into_iter().map(|t| t.join().unwrap()).collect()
+                })
+            } else {
+                targets.iter().map(|ip| one(*ip)).collect()
+            };
+            for (i, a) in answers.iter().enumerate() {
+                if !matches!(a.0, sys::Echo::Reply(_)) {
+                    lost[i].push(round);
+                }
+            }
+            thread::sleep(Duration::from_millis(30));
+        }
+        println!("together={together}: lost rounds, router first: {lost:?}");
+    }
+    // As the diagnosis does it.
+    let (pace, cancel) = (crate::ping::Pace::default(), crate::Cancel::default());
+    for _ in 0..15 {
+        let lost: Vec<_> = thread::scope(|s| {
+            let (pace, cancel) = (&pace, &cancel);
+            let ping = |ip| crate::ping::paced(ip, 8, Duration::from_millis(250), cancel, pace, true).lost;
+            let t: Vec<_> = targets.iter().map(|ip| s.spawn(move || ping(*ip))).collect();
+            t.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        println!("eight each: lost {lost:?}");
     }
 }

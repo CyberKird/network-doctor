@@ -145,7 +145,10 @@ pub fn works(give_up: &dyn Fn() -> bool) -> bool {
         Box::new(move || target.to_socket_addrs().ok()?.next().map(|_| ())) as Box<dyn FnOnce() -> _ + Send>
     };
     // For networks that block both domains: the servers in use, asked directly.
-    let direct = || ask(sys::dns_servers().into_iter().next()?, NAMES[0], PATIENCE).map(|_| ());
+    // Not a popular name as it is: a router answers those from its cache after
+    // its own source has died. "No such name" is all we want to hear.
+    let unknown = format!("{fresh}.{}", NAMES[0]);
+    let direct = move || ask(sys::dns_servers().into_iter().next()?, &unknown, PATIENCE).map(|_| ());
     first_of([lookup("github.io"), lookup("netlify.app"), Box::new(direct)], give_up).is_some()
 }
 

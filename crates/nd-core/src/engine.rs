@@ -69,6 +69,8 @@ pub(crate) struct Core {
     subscribers: Mutex<Vec<Sender<Event>>>,
     pub control: Control,
     monitor: Mutex<Option<JoinHandle<()>>>,
+    /// Held by the monitor that is running, so that there is never a second one.
+    monitor_turn: Mutex<()>,
     pub speed_test_running: AtomicBool,
     /// Boosting and repairing one at a time: two at once would undo each other.
     repairing: Mutex<()>,
@@ -111,6 +113,7 @@ impl Core {
             subscribers: Mutex::default(),
             control: Control::default(),
             monitor: Mutex::default(),
+            monitor_turn: Mutex::default(),
             speed_test_running: AtomicBool::new(false),
             repairing: Mutex::default(),
             chores: chores.clone(),
@@ -202,11 +205,17 @@ impl Core {
         let mut running = lock(&self.monitor);
         match (enabled, running.is_some()) {
             (true, false) => {
-                self.control.reset();
+                let cancel = self.control.start();
                 self.status(|s| *s = MonitorStatus { running: true, ..MonitorStatus::default() });
                 let core = self.clone();
-                *running =
-                    thread::Builder::new().name("nd-monitor".into()).spawn(move || monitor::run(&core)).ok();
+                *running = thread::Builder::new()
+                    .name("nd-monitor".into())
+                    .spawn(move || {
+                        // One that was just told to stop may still be finishing its last check.
+                        let _turn = lock(&core.monitor_turn);
+                        monitor::run(&core, cancel);
+                    })
+                    .ok();
             }
             (false, true) => {
                 self.control.stop();
@@ -577,7 +586,11 @@ impl Engine {
             spawn("diagnose", move |cx| {
                 let d = diagnose::full(cx, sys::default_route())?;
                 let of = |t| d.readings.iter().find(move |r| r.target == t);
-                let public = of(Target::Cloudflare).or(of(Target::Google));
+                // Either may be blocked on its own.
+                let public = [Target::Cloudflare, Target::Google]
+                    .into_iter()
+                    .filter_map(of)
+                    .min_by_key(|r| r.ms.is_none());
                 let loss = public.filter(|r| r.ms.is_some() || !d.online).map(|r| r.loss_pct);
                 core.remember(of(Target::Router).and_then(|r| r.ms), public.and_then(|r| r.ms), loss);
                 Ok(d)

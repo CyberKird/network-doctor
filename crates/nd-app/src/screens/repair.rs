@@ -38,7 +38,11 @@ impl Page {
             Some(plan) => text::verdict(plan.verdict, lang),
         };
         // The proposed step below already says what to do.
-        let note = if plan.is_some_and(|p| p.action.is_some()) { "" } else { note };
+        let note = if plan.is_some_and(|p| p.action.is_some()) {
+            ""
+        } else {
+            note
+        };
         let head = ui::screen_head(
             title,
             note,
@@ -53,33 +57,62 @@ impl Page {
         );
 
         let next = checks.len();
-        let chain = panel(cx).px(px(18.)).children(LINKS.iter().enumerate().map(|(i, &link)| {
-            let state = checks.iter().find(|c| c.link == link).map(|c| c.state);
-            let (mark, color, ink, note) = match state {
-                Some(LinkState::Works) => ("check", t.good, t.dim, text::link_state(link, LinkState::Works, lang)),
-                Some(LinkState::Skipped) => ("skip", t.dim, t.dim, text::link_state(link, LinkState::Skipped, lang)),
-                Some(state) => {
-                    let color = if state == LinkState::LoginPage { t.warn } else { t.bad };
-                    ("cross", color, color, text::link_state(link, state, lang))
-                }
-                None if run.busy && i == next => ("refresh", t.text, t.text, lang.pick("Checking", "Se verifică")),
-                None => ("skip", t.dim.opacity(0.5), t.dim, ""),
-            };
-            div()
-                .flex()
-                .items_center()
-                .gap(px(14.))
-                .h(px(46.))
-                .when(i > 0, |d| d.border_t_1().border_color(t.line))
-                .child(icon(mark, 19.0, color))
-                .child(strong(text::link(link, lang)).w(px(210.)).flex_none())
-                .child(div().text_color(ink).child(note))
-        }));
+        let chain = panel(cx)
+            .px(px(18.))
+            .children(LINKS.iter().enumerate().map(|(i, &link)| {
+                let state = checks.iter().find(|c| c.link == link).map(|c| c.state);
+                let (mark, color, ink, note) = match state {
+                    Some(LinkState::Works) => (
+                        "check",
+                        t.good,
+                        t.dim,
+                        text::link_state(link, LinkState::Works, lang),
+                    ),
+                    Some(LinkState::Skipped) => (
+                        "skip",
+                        t.dim,
+                        t.dim,
+                        text::link_state(link, LinkState::Skipped, lang),
+                    ),
+                    Some(state) => {
+                        let color = if state == LinkState::LoginPage {
+                            t.warn
+                        } else {
+                            t.bad
+                        };
+                        ("cross", color, color, text::link_state(link, state, lang))
+                    }
+                    None if run.busy && i == next => (
+                        "refresh",
+                        t.text,
+                        t.text,
+                        lang.pick("Checking", "Se verifică"),
+                    ),
+                    None => ("skip", t.dim.opacity(0.5), t.dim, ""),
+                };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(14.))
+                    .h(px(46.))
+                    .when(i > 0, |d| d.border_t_1().border_color(t.line))
+                    .child(icon(mark, 19.0, color))
+                    .child(strong(text::link(link, lang)).w(px(210.)).flex_none())
+                    .child(div().text_color(ink).child(note))
+            }));
 
-        let failure = run.error.filter(|_| !run.busy).map(|e| problem(text::error(e, lang), None, cx));
-        let step = plan.and_then(|plan| plan.action.clone()).map(|action| self.step(action, lang, cx));
+        let failure = run
+            .error
+            .filter(|_| !run.busy)
+            .map(|e| problem(text::error(e, lang), None, cx));
+        let step = plan
+            .and_then(|plan| plan.action.clone())
+            .map(|action| self.step(action, lang, cx));
         let mut parts = vec![head.into_any_element()];
-        parts.push(self.map((high - 500.0).clamp(150.0, 280.0)).into_any_element());
+        parts.push(
+            self.map((high - 500.0).clamp(150.0, 280.0))
+                .into_any_element(),
+        );
         parts.extend(failure.map(IntoElement::into_any_element));
         parts.push(chain.into_any_element());
         parts.extend(step);
@@ -135,7 +168,8 @@ impl Page {
                     cx,
                 ))
             })
-            .children(result.filter(|_| !running).map(|result| match result {
+            .children(result.filter(|_| !running).map(|result| {
+                match result {
                 Ok(()) => div().text_color(t.warn).child(lang.pick(
                     "Done, but the link is still broken. Restart the router, or call the provider.",
                     "Gata, dar veriga e tot ruptă. Repornește routerul sau sună la furnizor.",
@@ -144,12 +178,17 @@ impl Page {
                     div().text_color(t.dim).child(text::error(Error::Declined, lang))
                 }
                 Err(error) => div().text_color(t.bad).child(text::error(error, lang)),
+            }
             }))
             .into_any_element()
     }
 }
 
-fn describe(action: &RepairAction, model: &Model, lang: Lang) -> (&'static str, String, &'static str) {
+fn describe(
+    action: &RepairAction,
+    model: &Model,
+    lang: Lang,
+) -> (&'static str, String, &'static str) {
     match action {
         RepairAction::Tool(id) => {
             let words = text::tool(*id, lang);
@@ -207,15 +246,21 @@ fn take(action: &RepairAction, m: &mut Model, lang: Lang, cx: &mut Context<Model
         RepairAction::EnableAdapter(id) => {
             let id = id.clone();
             m.confirm = Some(Confirm {
-                title: lang.pick("Turn the adapter on?", "Pornești adaptorul?").into(),
+                title: lang
+                    .pick("Turn the adapter on?", "Pornești adaptorul?")
+                    .into(),
                 body: text::admin_note(lang).into(),
                 action: lang.pick("Turn on", "Pornește").into(),
                 danger: false,
-                run: Rc::new(move |m, _, cx| m.change_adapter(id.clone(), AdapterWork::TurningOn, cx)),
+                run: Rc::new(move |m, _, cx| {
+                    m.change_adapter(id.clone(), AdapterWork::TurningOn, cx)
+                }),
             });
             cx.notify();
         }
-        RepairAction::ConnectNetwork if cfg!(windows) && !m.demo => cx.open_url("ms-settings:network"),
+        RepairAction::ConnectNetwork if cfg!(windows) && !m.demo => {
+            cx.open_url("ms-settings:network")
+        }
         RepairAction::ConnectNetwork => m.go(Screen::Adapters, cx),
         RepairAction::OpenRouter => m.open_router(cx),
         // Any plain http page is replaced by the sign-in page; this one is empty otherwise.

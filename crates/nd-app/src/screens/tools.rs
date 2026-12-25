@@ -23,13 +23,22 @@ impl Page {
     pub(super) fn tools(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (t, lang) = (cx.theme(), cx.lang());
         let model = self.model.read(cx);
-        let mut tools: Vec<Tool> = model.tools.iter().filter(|tool| tool.available).copied().collect();
+        let mut tools: Vec<Tool> = model
+            .tools
+            .iter()
+            .filter(|tool| tool.available)
+            .copied()
+            .collect();
         tools.sort_by_key(|tool| ORDER.iter().position(|id| *id == tool.id));
         let order = lang.pick(
             "Try them from top to bottom, from the gentlest to the most radical.",
             "Încearcă-le de sus în jos, de la cea mai blândă la cea mai radicală.",
         );
-        let admin = if tools.iter().any(|tool| tool.elevated) { text::admin_note(lang) } else { "" };
+        let admin = if tools.iter().any(|tool| tool.elevated) {
+            text::admin_note(lang)
+        } else {
+            ""
+        };
         let head = ui::screen_head(
             lang.pick("Repair tools", "Unelte de reparare"),
             format!("{order} {admin}"),
@@ -53,11 +62,16 @@ impl Page {
                     .child(format!("{said} {}", text::moment(at, now(), lang)))
             });
             let waiting = (running && tool.elevated).then(|| {
-                div().mt(px(3.)).text_size(px(14.)).child(
-                    lang.pick("Confirm the prompt of the system.", "Confirmă în fereastra sistemului."),
-                )
+                div().mt(px(3.)).text_size(px(14.)).child(lang.pick(
+                    "Confirm the prompt of the system.",
+                    "Confirmă în fereastra sistemului.",
+                ))
             });
-            let label = if running { lang.pick("Running", "Rulează") } else { words.action };
+            let label = if running {
+                lang.pick("Running", "Rulează")
+            } else {
+                words.action
+            };
             div()
                 .flex()
                 .items_center()

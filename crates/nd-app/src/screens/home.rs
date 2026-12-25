@@ -27,13 +27,23 @@ impl Page {
         let (title, advice) = match (verdict, model.quick.error) {
             (_, Some(_)) => (
                 lang.pick("The check did not finish", "Verificarea nu s-a terminat"),
-                lang.pick("Try again. Details are in the log.", "Încearcă din nou. Detaliile sunt în jurnal."),
+                lang.pick(
+                    "Try again. Details are in the log.",
+                    "Încearcă din nou. Detaliile sunt în jurnal.",
+                ),
             ),
             (Some(verdict), None) => text::verdict(verdict, lang),
-            (None, None) => (lang.pick("Checking the connection", "Se verifică conexiunea"), ""),
+            (None, None) => (
+                lang.pick("Checking the connection", "Se verifică conexiunea"),
+                "",
+            ),
         };
         let checked = quick.map(|q| {
-            format!("{} {}", lang.pick("Checked at", "Verificat la"), text::moment(q.at, now(), lang))
+            format!(
+                "{} {}",
+                lang.pick("Checked at", "Verificat la"),
+                text::moment(q.at, now(), lang)
+            )
         });
         let head = div()
             .flex()
@@ -50,9 +60,17 @@ impl Page {
                     .gap(px(5.))
                     .child(ui::title(title))
                     .when(!advice.is_empty(), |d| {
-                        d.child(div().max_w(px(600.)).line_height(px(21.)).text_color(t.dim).child(advice))
+                        d.child(
+                            div()
+                                .max_w(px(600.))
+                                .line_height(px(21.))
+                                .text_color(t.dim)
+                                .child(advice),
+                        )
                     })
-                    .when(advice.is_empty(), |d| d.children(checked.map(|text| dim(text, cx)))),
+                    .when(advice.is_empty(), |d| {
+                        d.children(checked.map(|text| dim(text, cx)))
+                    }),
             )
             .child(
                 button("check", lang.pick("Check again", "Verifică din nou"))
@@ -65,35 +83,66 @@ impl Page {
         let stage_high = (high - 336.0).min(wide * 0.36).clamp(190.0, 560.0);
         let places = self.stage.read(cx).label_places(wide, stage_high);
         let width = wide * 0.235;
-        let names = div().relative().flex_none().mx(px(-MARGIN)).h(px(50.)).children(
-            self.names(lang, cx).into_iter().zip(places).map(|((name, note, bad), place)| {
-                div()
-                    .absolute()
-                    .left(px(wide * place - width / 2.0))
-                    .w(px(width))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .child(ui::strong(name))
-                    .child(figures(note).text_color(if bad { t.bad } else { t.dim }).text_size(px(14.)).truncate())
-            }),
-        );
+        let names = div()
+            .relative()
+            .flex_none()
+            .mx(px(-MARGIN))
+            .h(px(50.))
+            .children(self.names(lang, cx).into_iter().zip(places).map(
+                |((name, note, bad), place)| {
+                    div()
+                        .absolute()
+                        .left(px(wide * place - width / 2.0))
+                        .w(px(width))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .child(ui::strong(name))
+                        .child(
+                            figures(note)
+                                .text_color(if bad { t.bad } else { t.dim })
+                                .text_size(px(14.))
+                                .truncate(),
+                        )
+                },
+            ));
 
         let gateway = quick.and_then(|q| q.gateway);
         let note: SharedString = match (gateway, model.password, lang) {
-            (Some(gateway), Some(true), Lang::En) => format!("Opens {gateway} and copies the password").into(),
-            (Some(gateway), Some(true), Lang::Ro) => format!("Deschide {gateway} și copiază parola").into(),
-            (Some(gateway), _, Lang::En) => format!("Opens {gateway}. No password saved yet").into(),
-            (Some(gateway), _, Lang::Ro) => format!("Deschide {gateway}. Nicio parolă salvată").into(),
-            (None, ..) if model.quick.busy => lang.pick("Looking for the router", "Se caută routerul").into(),
-            (None, ..) => lang.pick("No router on this network", "Niciun router în rețea").into(),
+            (Some(gateway), Some(true), Lang::En) => {
+                format!("Opens {gateway} and copies the password").into()
+            }
+            (Some(gateway), Some(true), Lang::Ro) => {
+                format!("Deschide {gateway} și copiază parola").into()
+            }
+            (Some(gateway), _, Lang::En) => {
+                format!("Opens {gateway}. No password saved yet").into()
+            }
+            (Some(gateway), _, Lang::Ro) => {
+                format!("Deschide {gateway}. Nicio parolă salvată").into()
+            }
+            (None, ..) if model.quick.busy => lang
+                .pick("Looking for the router", "Se caută routerul")
+                .into(),
+            (None, ..) => lang
+                .pick("No router on this network", "Niciun router în rețea")
+                .into(),
         };
         let speed: SharedString = if model.speed.running {
             lang.pick("Running now", "Rulează acum").into()
         } else if let Some(r) = model.speed.result.value {
-            format!("{} {}", lang.pick("Last:", "Ultima:"), text::speed_text(r.download_mbps, lang)).into()
+            format!(
+                "{} {}",
+                lang.pick("Last:", "Ultima:"),
+                text::speed_text(r.download_mbps, lang)
+            )
+            .into()
         } else {
-            lang.pick("Download, upload, response", "Descărcare, încărcare, răspuns").into()
+            lang.pick(
+                "Download, upload, response",
+                "Descărcare, încărcare, răspuns",
+            )
+            .into()
         };
         let actions = div()
             .flex()
@@ -116,9 +165,11 @@ impl Page {
                 "repair",
                 lang.pick("Fix my internet", "Repară-mi netul"),
                 if broken {
-                    lang.pick("Finds the broken link", "Găsește veriga ruptă").into()
+                    lang.pick("Finds the broken link", "Găsește veriga ruptă")
+                        .into()
                 } else {
-                    lang.pick("Checks every link", "Verifică fiecare verigă").into()
+                    lang.pick("Checks every link", "Verifică fiecare verigă")
+                        .into()
                 },
                 false,
                 cx,
@@ -180,7 +231,11 @@ impl Page {
             },
         };
         // The monitor knows the first hops of the provider; the quick check does not.
-        let hop = model.monitor.sample.as_ref().and_then(|s| s.hops.iter().find(|h| h.number > 1)?.ms);
+        let hop = model
+            .monitor
+            .sample
+            .as_ref()
+            .and_then(|s| s.hops.iter().find(|h| h.number > 1)?.ms);
         let provider = match quick {
             None => String::new(),
             Some(q) if q.online => {
@@ -190,7 +245,9 @@ impl Page {
         };
         let internet = match quick {
             None => String::new(),
-            Some(q) if q.verdict == Verdict::DnsDown => lang.pick("DNS fails", "DNS-ul nu merge").into(),
+            Some(q) if q.verdict == Verdict::DnsDown => {
+                lang.pick("DNS fails", "DNS-ul nu merge").into()
+            }
             Some(q) => match ms(q.internet_ms) {
                 Some(ms) => ms,
                 None if q.online => lang.pick("works", "merge").into(),
@@ -199,9 +256,17 @@ impl Page {
         };
         let trouble = |verdict| quick.is_some_and(|q| q.verdict == verdict);
         [
-            (lang.pick("This computer", "Calculatorul tău"), computer.into(), trouble(Verdict::NoNetwork)),
+            (
+                lang.pick("This computer", "Calculatorul tău"),
+                computer.into(),
+                trouble(Verdict::NoNetwork),
+            ),
             ("Router", router.into(), trouble(Verdict::RouterSilent)),
-            (lang.pick("Provider", "Furnizor"), provider.into(), trouble(Verdict::NoInternet)),
+            (
+                lang.pick("Provider", "Furnizor"),
+                provider.into(),
+                trouble(Verdict::NoInternet),
+            ),
             ("Internet", internet.into(), trouble(Verdict::DnsDown)),
         ]
     }
@@ -218,8 +283,11 @@ fn tile(
     handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let t = cx.theme();
-    let (back, hover, ink) =
-        if primary { (t.accent, t.accent_hover, t.on_accent) } else { (t.panel, t.raised, t.text) };
+    let (back, hover, ink) = if primary {
+        (t.accent, t.accent_hover, t.on_accent)
+    } else {
+        (t.panel, t.raised, t.text)
+    };
     div()
         .id(id)
         .role(Role::Button)

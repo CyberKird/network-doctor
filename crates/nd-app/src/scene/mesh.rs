@@ -24,15 +24,24 @@ impl Mesh {
     pub fn add(&mut self, part: &Mesh, transform: Mat4, material: u32) -> &mut Self {
         let first = self.vertices.len() as u32;
         let normals = transform.inverse().transpose();
-        self.vertices.extend(part.vertices.iter().map(|v| Vertex {
-            pos: transform.transform_point3(v.pos.into()).into(),
-            nrm: normals.transform_vector3(v.nrm.into()).normalize_or_zero().into(),
-            uv: v.uv,
-            material,
+        self.vertices.extend(part.vertices.iter().map(|v| {
+            Vertex {
+                pos: transform.transform_point3(v.pos.into()).into(),
+                nrm: normals
+                    .transform_vector3(v.nrm.into())
+                    .normalize_or_zero()
+                    .into(),
+                uv: v.uv,
+                material,
+            }
         }));
         let mirrored = transform.determinant() < 0.0;
         for t in part.indices.chunks_exact(3) {
-            let t = if mirrored { [t[0], t[2], t[1]] } else { [t[0], t[1], t[2]] };
+            let t = if mirrored {
+                [t[0], t[2], t[1]]
+            } else {
+                [t[0], t[1], t[2]]
+            };
             self.indices.extend(t.map(|i| i + first));
         }
         self
@@ -47,7 +56,12 @@ impl Mesh {
     }
 
     fn push(&mut self, pos: Vec3, nrm: Vec3, uv: Vec2) -> u32 {
-        self.vertices.push(Vertex { pos: pos.into(), nrm: nrm.into(), uv: uv.into(), material: 0 });
+        self.vertices.push(Vertex {
+            pos: pos.into(),
+            nrm: nrm.into(),
+            uv: uv.into(),
+            material: 0,
+        });
         self.vertices.len() as u32 - 1
     }
 
@@ -98,17 +112,31 @@ pub fn block(size: Vec3, corner: f32, bevel: f32, taper: f32) -> Mesh {
         n = points.len() as u32;
         for (p, out) in points {
             let nrm = vec3(out.x * tilt.cos(), tilt.sin(), -out.y * tilt.cos());
-            mesh.push(vec3(p.x, y, -p.y), nrm, vec2(p.x / size.x + 0.5, 0.5 - p.y / size.z));
+            mesh.push(
+                vec3(p.x, y, -p.y),
+                nrm,
+                vec2(p.x / size.x + 0.5, 0.5 - p.y / size.z),
+            );
         }
         rings += 1;
     };
     for s in 0..=BEVEL_STEPS {
         let a = -FRAC_PI_2 + FRAC_PI_2 * s as f32 / BEVEL_STEPS as f32;
-        ring(&mut mesh, bevel * (1.0 - a.cos()), bevel * (1.0 + a.sin()), a);
+        ring(
+            &mut mesh,
+            bevel * (1.0 - a.cos()),
+            bevel * (1.0 + a.sin()),
+            a,
+        );
     }
     for s in 0..=BEVEL_STEPS {
         let a = FRAC_PI_2 * s as f32 / BEVEL_STEPS as f32;
-        ring(&mut mesh, bevel * (1.0 - a.cos()), size.y - bevel * (1.0 - a.sin()), a);
+        ring(
+            &mut mesh,
+            bevel * (1.0 - a.cos()),
+            size.y - bevel * (1.0 - a.sin()),
+            a,
+        );
     }
     // Rings go up while the outline turns counter-clockwise, so swap to face outwards.
     mesh.stitch(0, rings, n, true);
@@ -121,7 +149,8 @@ pub fn block(size: Vec3, corner: f32, bevel: f32, taper: f32) -> Mesh {
         let center = mesh.push(vec3(0.0, y, 0.0), nrm, vec2(0.5, 0.5));
         for i in 0..n {
             let (a, b) = (ring * n + i, ring * n + (i + 1) % n);
-            mesh.indices.extend(if up { [center, a, b] } else { [center, b, a] });
+            mesh.indices
+                .extend(if up { [center, a, b] } else { [center, b, a] });
         }
     }
     mesh
@@ -137,12 +166,19 @@ pub fn lathe(profile: &[(f32, f32)], segments: u32) -> Mesh {
     };
     for (i, p) in points.iter().enumerate() {
         let before = if i > 0 { edge(i - 1) } else { Vec2::ZERO };
-        let after = if i + 1 < points.len() { edge(i) } else { Vec2::ZERO };
+        let after = if i + 1 < points.len() {
+            edge(i)
+        } else {
+            Vec2::ZERO
+        };
         let n = (before + after).normalize_or_zero();
         for s in 0..=segments {
             let a = TAU * s as f32 / segments as f32;
             let out = vec3(a.cos(), 0.0, -a.sin());
-            let uv = vec2(s as f32 / segments as f32, i as f32 / (points.len() - 1) as f32);
+            let uv = vec2(
+                s as f32 / segments as f32,
+                i as f32 / (points.len() - 1) as f32,
+            );
             mesh.push(out * p.x + Vec3::Y * p.y, out * n.x + Vec3::Y * n.y, uv);
         }
     }
@@ -197,7 +233,11 @@ pub fn tube(path: &[Vec3], radius: f32, sides: u32) -> Mesh {
         for s in 0..sides {
             let a = TAU * s as f32 / sides as f32;
             let nrm = side * a.cos() + up * a.sin();
-            mesh.push(p + nrm * radius, nrm, vec2(along / total.max(1e-6), s as f32 / sides as f32));
+            mesh.push(
+                p + nrm * radius,
+                nrm,
+                vec2(along / total.max(1e-6), s as f32 / sides as f32),
+            );
         }
     }
     mesh.stitch(0, path.len() as u32, sides, true);
@@ -232,10 +272,14 @@ pub(super) mod tests {
     pub fn check_winding(mesh: &Mesh) {
         for t in mesh.indices.chunks_exact(3) {
             let [a, b, c] = [t[0], t[1], t[2]].map(|i| mesh.vertices[i as usize]);
-            let face = (Vec3::from(b.pos) - Vec3::from(a.pos)).cross(Vec3::from(c.pos) - Vec3::from(a.pos));
+            let face = (Vec3::from(b.pos) - Vec3::from(a.pos))
+                .cross(Vec3::from(c.pos) - Vec3::from(a.pos));
             if face.length() > 1e-9 {
                 let nrm = Vec3::from(a.nrm) + Vec3::from(b.nrm) + Vec3::from(c.nrm);
-                assert!(face.normalize().dot(nrm) > 0.0, "inside out: {a:?} {b:?} {c:?}");
+                assert!(
+                    face.normalize().dot(nrm) > 0.0,
+                    "inside out: {a:?} {b:?} {c:?}"
+                );
             }
         }
     }
@@ -255,14 +299,22 @@ pub(super) mod tests {
                 let normal = (points[1] - points[0]).cross(points[2] - points[0]);
                 if normal.length() > 1e-6 {
                     let normal = normal.normalize();
-                    faces.push(Face { part, normal, offset: normal.dot(points[0]), points });
+                    faces.push(Face {
+                        part,
+                        normal,
+                        offset: normal.dot(points[0]),
+                        points,
+                    });
                 }
             }
         }
         faces.sort_by(|a, b| a.offset.total_cmp(&b.offset));
         let mut found = Vec::new();
         for (i, a) in faces.iter().enumerate() {
-            for b in faces[i + 1..].iter().take_while(|b| b.offset - a.offset < 5e-4) {
+            for b in faces[i + 1..]
+                .iter()
+                .take_while(|b| b.offset - a.offset < 5e-4)
+            {
                 if a.part != b.part
                     && a.normal.dot(b.normal) > 0.9999
                     && overlap(a.normal, &a.points, &b.points)
@@ -297,9 +349,17 @@ pub(super) mod tests {
         check_winding(&block(vec3(0.1, 0.04, 0.1), 0.0, 0.01, 0.0));
         check_winding(&cylinder(0.3, 0.8, 0.03, 24));
         check_winding(&sphere(0.6, 24, 48));
-        check_winding(&tube(&curve(&[Vec3::ZERO, vec3(1.0, 0.2, 0.3), vec3(2.0, 0.0, 0.0)], 12), 0.05, 12));
+        check_winding(&tube(
+            &curve(&[Vec3::ZERO, vec3(1.0, 0.2, 0.3), vec3(2.0, 0.0, 0.0)], 12),
+            0.05,
+            12,
+        ));
         let mut mirrored = Mesh::default();
-        mirrored.add(&cylinder(0.3, 0.8, 0.03, 24), Mat4::from_scale(vec3(-1.0, 1.0, 1.0)), 0);
+        mirrored.add(
+            &cylinder(0.3, 0.8, 0.03, 24),
+            Mat4::from_scale(vec3(-1.0, 1.0, 1.0)),
+            0,
+        );
         check_winding(&mirrored);
     }
 
@@ -307,9 +367,17 @@ pub(super) mod tests {
     fn the_overlap_check_finds_a_sticker_on_a_box() {
         let body = block(vec3(1.0, 1.0, 1.0), 0.1, 0.02, 0.0);
         let mut flush = Mesh::default();
-        flush.add(&block(vec3(0.4, 0.5, 0.4), 0.0, 0.01, 0.0), Mat4::from_translation(vec3(0.0, 0.5, 0.0)), 0);
+        flush.add(
+            &block(vec3(0.4, 0.5, 0.4), 0.0, 0.01, 0.0),
+            Mat4::from_translation(vec3(0.0, 0.5, 0.0)),
+            0,
+        );
         let mut raised = Mesh::default();
-        raised.add(&block(vec3(0.4, 0.5, 0.4), 0.0, 0.01, 0.0), Mat4::from_translation(vec3(0.0, 0.51, 0.0)), 0);
+        raised.add(
+            &block(vec3(0.4, 0.5, 0.4), 0.0, 0.01, 0.0),
+            Mat4::from_translation(vec3(0.0, 0.51, 0.0)),
+            0,
+        );
         assert_eq!(coplanar_overlaps(&[body.clone(), flush]).len(), 1);
         assert!(coplanar_overlaps(&[body, raised]).is_empty());
     }

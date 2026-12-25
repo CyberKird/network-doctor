@@ -4,9 +4,7 @@
 
 use super::map::{Health, LinkKind, MapState};
 use crate::theme::Theme;
-use gpui::{
-    Bounds, Hsla, PathBuilder, Pixels, Point, Window, fill, hsla, point, px, size,
-};
+use gpui::{Bounds, Hsla, PathBuilder, Pixels, Point, Window, fill, hsla, point, px, size};
 use std::sync::LazyLock;
 
 /// Places in the drawing, in the same units as the 3D.
@@ -14,8 +12,11 @@ pub const PLACES: [f32; 4] = [-4.35, -1.5, 1.4, 4.25];
 const WIDTH: f32 = 11.2;
 const HEIGHT: f32 = 2.25;
 /// Where a cable leaves and enters, from the middle of each thing, and how high.
-const SOCKETS: [((f32, f32), (f32, f32)); 3] =
-    [((1.0, 0.05), (-0.82, 0.17)), ((0.82, 0.17), (-0.56, 0.26)), ((0.56, 0.26), (-0.42, 0.06))];
+const SOCKETS: [((f32, f32), (f32, f32)); 3] = [
+    ((1.0, 0.05), (-0.82, 0.17)),
+    ((0.82, 0.17), (-0.56, 0.26)),
+    ((0.56, 0.26), (-0.42, 0.06)),
+];
 
 struct Pen<'a> {
     window: &'a mut Window,
@@ -34,13 +35,20 @@ pub fn place(bounds: Bounds<Pixels>, x: f32, y: f32) -> (Point<Pixels>, f32) {
 
 impl Pen<'_> {
     fn at(&self, x: f32, y: f32) -> Point<Pixels> {
-        point(self.origin.x + px(x * self.unit), self.origin.y - px(y * self.unit))
+        point(
+            self.origin.x + px(x * self.unit),
+            self.origin.y - px(y * self.unit),
+        )
     }
 
     /// A rounded rectangle that stands at height `y`, centered on `x`.
     fn slab(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, color: Hsla) {
-        let bounds = Bounds::new(self.at(x - w / 2.0, y + h), size(px(w * self.unit), px(h * self.unit)));
-        self.window.paint_quad(fill(bounds, color).corner_radii(px(radius * self.unit)));
+        let bounds = Bounds::new(
+            self.at(x - w / 2.0, y + h),
+            size(px(w * self.unit), px(h * self.unit)),
+        );
+        self.window
+            .paint_quad(fill(bounds, color).corner_radii(px(radius * self.unit)));
     }
 
     fn dot(&mut self, x: f32, y: f32, r: f32, color: Hsla) {
@@ -60,7 +68,11 @@ impl Pen<'_> {
         let mut path = PathBuilder::stroke(px((width * self.unit).max(1.5)));
         for (i, &(x, y)) in points.iter().enumerate() {
             let p = self.at(x, y);
-            if i == 0 { path.move_to(p) } else { path.line_to(p) }
+            if i == 0 {
+                path.move_to(p)
+            } else {
+                path.line_to(p)
+            }
         }
         if let Ok(path) = path.build() {
             self.window.paint_path(path, color);
@@ -124,7 +136,10 @@ fn cable(index: usize, unplugged: f32) -> Vec<(f32, f32)> {
 
 fn wireless(t: f32) -> (f32, f32) {
     let (x0, x1) = (PLACES[0] + 0.75, PLACES[1] - 0.75);
-    (x0 + (x1 - x0) * t, 1.18 + 0.36 * (1.0 - (2.0 * t - 1.0).powi(2)))
+    (
+        x0 + (x1 - x0) * t,
+        1.18 + 0.36 * (1.0 - (2.0 * t - 1.0).powi(2)),
+    )
 }
 
 fn along(points: &[(f32, f32)], t: f32) -> (f32, f32) {
@@ -162,7 +177,11 @@ static LAND: LazyLock<Vec<(f32, f32)>> = LazyLock::new(|| {
 
 pub fn paint(state: &MapState, theme: &Theme, bounds: Bounds<Pixels>, window: &mut Window) {
     let (origin, unit) = place(bounds, 0.0, 0.0);
-    let mut pen = Pen { window, origin, unit };
+    let mut pen = Pen {
+        window,
+        origin,
+        unit,
+    };
     let paint = paints(theme);
     let tones = state.health.map(|h| tone(h, theme));
     let dark = &paint.deep;
@@ -191,7 +210,14 @@ pub fn paint(state: &MapState, theme: &Theme, bounds: Bounds<Pixels>, window: &m
         pen.slab(x - 0.05, y - 0.05, 0.2, 0.1, 0.02, paint.ink);
         if state.unplugged[index] > 0.5 {
             let (to_x, to_y) = SOCKETS[index].1;
-            pen.slab(PLACES[index + 1] + to_x, to_y - 0.06, 0.05, 0.12, 0.01, theme.bad);
+            pen.slab(
+                PLACES[index + 1] + to_x,
+                to_y - 0.06,
+                0.05,
+                0.12,
+                0.01,
+                theme.bad,
+            );
         }
     }
 
@@ -205,7 +231,11 @@ pub fn paint(state: &MapState, theme: &Theme, bounds: Bounds<Pixels>, window: &m
         if value < 0.0 {
             pen.slab(left, 0.3, 0.075, 0.05, 0.01, theme.bad.opacity(age));
         } else {
-            let color = if value == 0.0 { paint.ink } else { theme.series[1].opacity(age) };
+            let color = if value == 0.0 {
+                paint.ink
+            } else {
+                theme.series[1].opacity(age)
+            };
             pen.slab(left, 0.3, 0.075, 0.05 + value.min(1.0) * 0.62, 0.015, color);
         }
     }
@@ -243,7 +273,14 @@ pub fn paint(state: &MapState, theme: &Theme, bounds: Bounds<Pixels>, window: &m
     for dx in [-0.27, 0.27] {
         pen.slab(x + dx, 0.18, 0.49, 1.2, 0.02, paint.soft);
         for slat in 0..5 {
-            pen.slab(x + dx, 0.27 + slat as f32 * 0.06, 0.33, 0.022, 0.01, paint.ink);
+            pen.slab(
+                x + dx,
+                0.27 + slat as f32 * 0.06,
+                0.33,
+                0.022,
+                0.01,
+                paint.ink,
+            );
         }
     }
     pen.slab(x - 0.09, 0.74, 0.04, 0.22, 0.015, paint.ink);
@@ -255,8 +292,17 @@ pub fn paint(state: &MapState, theme: &Theme, bounds: Bounds<Pixels>, window: &m
     pen.slab(x, 0.05, 0.12, 0.34, 0.02, paint.ink);
     let (center, radius) = (0.98, 0.62);
     pen.dot(x, center, radius + 0.07, paint.ink);
-    pen.dot(x, center, radius, if theme.dark { *dark } else { theme.panel });
-    let land = if state.health[3] == Health::Good { theme.series[1] } else { tones[3] };
+    pen.dot(
+        x,
+        center,
+        radius,
+        if theme.dark { *dark } else { theme.panel },
+    );
+    let land = if state.health[3] == Health::Good {
+        theme.series[1]
+    } else {
+        tones[3]
+    };
     for &(dx, dy) in LAND.iter() {
         pen.dot(x + dx * radius, center + dy * radius, 0.024, land);
     }

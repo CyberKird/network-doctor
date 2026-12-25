@@ -13,8 +13,8 @@ use crate::{
 };
 use gpui::{
     App, AppContext as _, Bounds, DisplayId, Entity, Global, Pixels, SystemNotification, Task,
-    TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowHandle, WindowOptions, point, px,
-    size,
+    TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowHandle, WindowOptions, point,
+    px, size,
 };
 use nd_core::{MonitorState, Motion, Severity, Theme as ThemeChoice, WindowPlacement};
 use std::{rc::Rc, time::Duration};
@@ -34,7 +34,9 @@ struct Running {
 impl Global for Running {}
 
 pub fn start(engine: nd_core::Engine, options: Options, cx: &mut App) {
-    cx.text_system().add_fonts(theme::fonts()).expect("the fonts of the app");
+    cx.text_system()
+        .add_fonts(theme::fonts())
+        .expect("the fonts of the app");
     cx.bind_keys(shell::keys());
     cx.bind_keys(crate::input::keys());
     cx.set_app_identity("com.cyberkird.networkdoctor", "Network Doctor");
@@ -124,7 +126,11 @@ fn update_tray(cx: &mut App) {
         return;
     }
     let state = model.monitor.state;
-    let severity = if state == MonitorState::Pending { Severity::Good } else { state.severity() };
+    let severity = if state == MonitorState::Pending {
+        Severity::Good
+    } else {
+        state.severity()
+    };
     tray.show(TrayLook {
         tip: format!("Network Doctor: {}", text::monitor_state(state, lang).0),
         open: lang.pick("Open Network Doctor", "Deschide Network Doctor"),
@@ -137,7 +143,9 @@ fn update_tray(cx: &mut App) {
 pub fn open_window(cx: &mut App) {
     let running = cx.global::<Running>();
     if let Some(window) = running.window
-        && window.update(cx, |_, window, _| window.activate_window()).is_ok()
+        && window
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok()
     {
         return;
     }
@@ -194,7 +202,9 @@ pub fn open_window(cx: &mut App) {
                 Ok(window) => {
                     running.window = Some(window);
                     if !quiet {
-                        window.update(cx, |_, window, _| window.activate_window()).ok();
+                        window
+                            .update(cx, |_, window, _| window.activate_window())
+                            .ok();
                     }
                 }
                 Err(error) => {
@@ -228,7 +238,12 @@ fn closing(window: &mut Window, cx: &mut App) -> bool {
         let lang = cx.lang();
         cx.show_system_notification(SystemNotification {
             tag: "tray".into(),
-            title: lang.pick("Network Doctor keeps watching", "Network Doctor supraveghează în continuare").into(),
+            title: lang
+                .pick(
+                    "Network Doctor keeps watching",
+                    "Network Doctor supraveghează în continuare",
+                )
+                .into(),
             body: lang
                 .pick(
                     "You find it next to the clock. Right click it to quit.",
@@ -237,7 +252,9 @@ fn closing(window: &mut Window, cx: &mut App) -> bool {
                 .into(),
             actions: Vec::new(),
         });
-        model.update(cx, |m, cx| m.change_settings(|s| s.tray_hint_shown = true, cx));
+        model.update(cx, |m, cx| {
+            m.change_settings(|s| s.tray_hint_shown = true, cx)
+        });
     }
     true
 }
@@ -248,7 +265,9 @@ pub fn remember_window(window: &Window, cx: &mut App) {
     let timer = cx.background_executor().timer(Duration::from_millis(800));
     let task = cx.spawn(async move |cx| {
         timer.await;
-        handle.update(cx, |_, window, cx| save_window(window, cx)).ok();
+        handle
+            .update(cx, |_, window, cx| save_window(window, cx))
+            .ok();
     });
     if cx.has_global::<Running>() {
         cx.global_mut::<Running>().saving = Some(task);
@@ -257,7 +276,10 @@ pub fn remember_window(window: &Window, cx: &mut App) {
 
 fn save_window(window: &Window, cx: &mut App) {
     let bounds = window.window_bounds();
-    let maximized = matches!(bounds, WindowBounds::Maximized(_) | WindowBounds::Fullscreen(_));
+    let maximized = matches!(
+        bounds,
+        WindowBounds::Maximized(_) | WindowBounds::Fullscreen(_)
+    );
     let bounds = bounds.get_bounds();
     let placement = WindowPlacement {
         x: bounds.origin.x.into(),
@@ -268,7 +290,9 @@ fn save_window(window: &Window, cx: &mut App) {
     };
     let model = cx.global::<Running>().model.clone();
     if model.read(cx).settings.window != Some(placement) {
-        model.update(cx, |m, _| m.settings = m.engine.update_settings(|s| s.window = Some(placement)));
+        model.update(cx, |m, _| {
+            m.settings = m.engine.update_settings(|s| s.window = Some(placement))
+        });
     }
 }
 
@@ -286,15 +310,20 @@ fn placement(
         return (WindowBounds::Windowed(bounds), home(bounds));
     }
     let centered = Bounds::centered(None, size(px(NORMAL.0), px(NORMAL.1)), cx);
-    let Some(saved) = saved else { return (WindowBounds::Windowed(centered), None) };
+    let Some(saved) = saved else {
+        return (WindowBounds::Windowed(centered), None);
+    };
     let bounds = Bounds::new(
         point(px(saved.x), px(saved.y)),
         size(px(saved.width.max(LEAST.0)), px(saved.height.max(LEAST.1))),
     );
     let display = home(bounds);
     let bounds = if display.is_some() { bounds } else { centered };
-    let bounds =
-        if saved.maximized { WindowBounds::Maximized(bounds) } else { WindowBounds::Windowed(bounds) };
+    let bounds = if saved.maximized {
+        WindowBounds::Maximized(bounds)
+    } else {
+        WindowBounds::Windowed(bounds)
+    };
     (bounds, display)
 }
 
@@ -324,7 +353,10 @@ pub fn apply_look(cx: &mut App) {
         ThemeChoice::Dark => true,
         ThemeChoice::Light => false,
         ThemeChoice::System => {
-            matches!(cx.window_appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark)
+            matches!(
+                cx.window_appearance(),
+                WindowAppearance::Dark | WindowAppearance::VibrantDark
+            )
         }
     };
     let lang = Lang::resolve(language, &sys::locale());

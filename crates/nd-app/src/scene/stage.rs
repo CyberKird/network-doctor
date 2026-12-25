@@ -62,13 +62,19 @@ impl Spring {
     fn new((stiffness, damping): (f32, f32)) -> Self {
         Self {
             config: SpringConfig::new(stiffness, damping, 1.0),
-            state: SpringState { position: 0.0, velocity: 0.0 },
+            state: SpringState {
+                position: 0.0,
+                velocity: 0.0,
+            },
             target: 0.0,
         }
     }
 
     fn jump(&mut self) {
-        self.state = SpringState { position: self.target, velocity: 0.0 };
+        self.state = SpringState {
+            position: self.target,
+            velocity: 0.0,
+        };
     }
 
     fn step(&mut self, dt: f32, epsilon: f32) -> bool {
@@ -112,7 +118,12 @@ pub struct Stage {
 }
 
 impl Stage {
-    pub fn new(preference: Preference, remembered: Option<Tier>, window: &Window, cx: &App) -> Self {
+    pub fn new(
+        preference: Preference,
+        remembered: Option<Tier>,
+        window: &Window,
+        cx: &App,
+    ) -> Self {
         let machine = machine(window, cx);
         let governor = Governor::new(preference, machine, remembered);
         Self {
@@ -151,7 +162,12 @@ impl Stage {
         failed || self.governor.tier() == Tier::Flat
     }
 
-    pub fn set_preference(&mut self, preference: Preference, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_preference(
+        &mut self,
+        preference: Preference,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.governor.set_preference(preference);
         self.tier_changed(cx);
         self.wake(window, cx);
@@ -195,11 +211,18 @@ impl Stage {
     pub fn probe(&mut self, ms: Option<f32>, window: &mut Window, cx: &mut Context<Self>) {
         self.state.bars.rotate_left(1);
         // On a scale where 10 ms and 100 ms both look like something.
-        self.state.bars[11] = ms.map_or(-1.0, |ms| ((ms.max(1.0).log10() + 0.25) / 2.75).clamp(0.08, 1.0));
+        self.state.bars[11] = ms.map_or(-1.0, |ms| {
+            ((ms.max(1.0).log10() + 0.25) / 2.75).clamp(0.08, 1.0)
+        });
         if self.visible && !cx.reduce_motion() && self.flow.is_none() && self.flights.is_empty() {
             let until = self.line.broken.map_or(3.0, |link| link as f32 + 0.985);
             self.flights.push(Flight {
-                packet: Packet { at: 0.0, strength: 0.0, health: Health::Good, direction: 1.0 },
+                packet: Packet {
+                    at: 0.0,
+                    strength: 0.0,
+                    health: Health::Good,
+                    direction: 1.0,
+                },
                 until,
                 returns: self.line.broken.is_none(),
                 fading: false,
@@ -289,7 +312,9 @@ impl Stage {
         self.state.yaw = self.yaw.state.position;
         self.state.pitch = self.pitch.state.position;
         self.state.packets.clear();
-        self.state.packets.extend(self.flights.iter().map(|f| f.packet));
+        self.state
+            .packets
+            .extend(self.flights.iter().map(|f| f.packet));
         if self.is_flat() {
             cx.notify();
             return;
@@ -312,7 +337,9 @@ impl Stage {
             return;
         }
         let now = Instant::now();
-        let refresh = window.refresh_interval(cx).unwrap_or(Duration::from_micros(16_667));
+        let refresh = window
+            .refresh_interval(cx)
+            .unwrap_or(Duration::from_micros(16_667));
         let refresh = refresh.as_secs_f32() * 1000.0;
         let interval = self.last.map(|last| (now - last).as_secs_f32() * 1000.0);
         self.last = Some(now);
@@ -323,7 +350,10 @@ impl Stage {
         // everything jump.
         self.skipped += interval.unwrap_or(refresh).min(100.0) / 1000.0;
         self.refreshes = self.refreshes.wrapping_add(1);
-        let moving = if self.refreshes.is_multiple_of(self.governor.divisor(refresh)) {
+        let moving = if self
+            .refreshes
+            .is_multiple_of(self.governor.divisor(refresh))
+        {
             let dt = std::mem::take(&mut self.skipped);
             let moving = self.step(dt);
             self.show(window, cx);
@@ -347,16 +377,35 @@ impl Stage {
                 self.tier_changed(cx);
                 return;
             }
-            let Some(cost) = self.painter.take_cost() else { return };
+            let Some(cost) = self.painter.take_cost() else {
+                return;
+            };
             if self.log.on {
                 self.log.costs.push(cost);
             }
-            if self.governor.record(Sample { interval, refresh, cost }).is_some() {
+            if self
+                .governor
+                .record(Sample {
+                    interval,
+                    refresh,
+                    cost,
+                })
+                .is_some()
+            {
                 self.tier_changed(cx);
             }
         }
         #[cfg(not(windows))]
-        let _ = (interval, refresh, cx, Sample { interval, refresh, cost: 0.0 });
+        let _ = (
+            interval,
+            refresh,
+            cx,
+            Sample {
+                interval,
+                refresh,
+                cost: 0.0,
+            },
+        );
     }
 
     /// Moves everything by `dt` seconds. Returns whether something is still moving.
@@ -376,7 +425,12 @@ impl Stage {
                 self.spawn_in = 1.3 * (0.06_f32).powf(ease);
                 let (at, direction) = if flow.down { (3.0, -1.0) } else { (0.0, 1.0) };
                 self.flights.push(Flight {
-                    packet: Packet { at, strength: 0.0, health: Health::Good, direction },
+                    packet: Packet {
+                        at,
+                        strength: 0.0,
+                        health: Health::Good,
+                        direction,
+                    },
                     until: 3.0 - at,
                     returns: false,
                     fading: false,
@@ -385,7 +439,9 @@ impl Stage {
         }
 
         // On a slow line the packets crawl too.
-        let pace = self.flow.map_or(PACE, |flow| PACE * (0.22 + 0.9 * flow_ease(flow.mbps)));
+        let pace = self
+            .flow
+            .map_or(PACE, |flow| PACE * (0.22 + 0.9 * flow_ease(flow.mbps)));
         let mut arrived = 0.0;
         for flight in &mut self.flights {
             let packet = &mut flight.packet;
@@ -413,13 +469,15 @@ impl Stage {
                 }
             }
         }
-        self.flights.retain(|f| f.packet.strength > 0.0 || !f.fading);
+        self.flights
+            .retain(|f| f.packet.strength > 0.0 || !f.fading);
         moving |= !self.flights.is_empty();
 
         // A packet that reaches the globe gives it a little push.
         self.spin = (self.spin + arrived * 0.16) * (-dt * 1.7).exp();
         if self.spin > 0.004 {
-            self.state.globe_turn = (self.state.globe_turn + self.spin * dt) % std::f32::consts::TAU;
+            self.state.globe_turn =
+                (self.state.globe_turn + self.spin * dt) % std::f32::consts::TAU;
             moving = true;
         } else {
             self.spin = 0.0;
@@ -473,13 +531,21 @@ impl Render for Stage {
                     .size_full()
                     .relative()
                     .child(gpui::surface(source).size_full())
-                    .child(canvas(move |area, _, _| bounds.set(area), |_, _, _, _| {}).absolute().inset_0())
+                    .child(
+                        canvas(move |area, _, _| bounds.set(area), |_, _, _, _| {})
+                            .absolute()
+                            .inset_0(),
+                    )
                     .into_any_element()
             }
             #[cfg(not(windows))]
             div().into_any_element()
         };
-        div().id("map").size_full().on_mouse_move(cx.listener(Self::look)).child(picture)
+        div()
+            .id("map")
+            .size_full()
+            .on_mouse_move(cx.listener(Self::look))
+            .child(picture)
     }
 }
 

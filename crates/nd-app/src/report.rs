@@ -8,7 +8,13 @@ use std::fmt::Write as _;
 fn table(rows: &[Vec<String>]) -> String {
     let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
     let widths: Vec<usize> = (0..columns)
-        .map(|c| rows.iter().filter_map(|r| r.get(c)).map(|s| s.chars().count()).max().unwrap_or(0))
+        .map(|c| {
+            rows.iter()
+                .filter_map(|r| r.get(c))
+                .map(|s| s.chars().count())
+                .max()
+                .unwrap_or(0)
+        })
         .collect();
     let mut out = String::new();
     for row in rows {
@@ -37,11 +43,17 @@ pub fn interfaces(list: &[InterfaceInfo], lang: Lang) -> String {
     for interface in list {
         writeln!(out, "{} ({})", interface.name, interface.description).ok();
         let join = |list: &[std::net::IpAddr]| {
-            list.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+            list.iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
         };
         let mut rows = Vec::new();
         for (address, prefix) in &interface.addresses {
-            rows.push(vec![lang.pick("Address", "Adresă").into(), format!("{address}/{prefix}")]);
+            rows.push(vec![
+                lang.pick("Address", "Adresă").into(),
+                format!("{address}/{prefix}"),
+            ]);
         }
         if !interface.gateways.is_empty() {
             rows.push(vec!["Router".into(), join(&interface.gateways)]);
@@ -50,7 +62,11 @@ pub fn interfaces(list: &[InterfaceInfo], lang: Lang) -> String {
             rows.push(vec!["DNS".into(), join(&interface.dns)]);
         }
         if let Some(dhcp) = interface.dhcp {
-            let answer = if dhcp { lang.pick("yes", "da") } else { lang.pick("no", "nu") };
+            let answer = if dhcp {
+                lang.pick("yes", "da")
+            } else {
+                lang.pick("no", "nu")
+            };
             rows.push(vec!["DHCP".into(), answer.into()]);
         }
         if let Some(mac) = &interface.mac {
@@ -70,18 +86,55 @@ pub fn diagnosis(
 ) -> String {
     let none = lang.pick("no answer", "fără răspuns");
     let mut out = String::new();
-    writeln!(out, "Network Doctor {} ({})", env!("CARGO_PKG_VERSION"), system()).ok();
-    writeln!(out, "{} {}", lang.pick("Diagnostic from", "Diagnostic din"), text::stamp(found.at)).ok();
+    writeln!(
+        out,
+        "Network Doctor {} ({})",
+        env!("CARGO_PKG_VERSION"),
+        system()
+    )
+    .ok();
+    writeln!(
+        out,
+        "{} {}",
+        lang.pick("Diagnostic from", "Diagnostic din"),
+        text::stamp(found.at)
+    )
+    .ok();
     writeln!(out).ok();
-    writeln!(out, "{}: {}", lang.pick("Result", "Rezultat"), text::verdict(found.verdict, lang).0).ok();
-    let router = found.gateway.map_or_else(|| lang.pick("not found", "negăsit").into(), |g| g.to_string());
+    writeln!(
+        out,
+        "{}: {}",
+        lang.pick("Result", "Rezultat"),
+        text::verdict(found.verdict, lang).0
+    )
+    .ok();
+    let router = found.gateway.map_or_else(
+        || lang.pick("not found", "negăsit").into(),
+        |g| g.to_string(),
+    );
     writeln!(out, "Router: {router}").ok();
-    let works = if found.dns_works { lang.pick("works", "funcționează") } else { lang.pick("does not answer", "nu răspunde") };
+    let works = if found.dns_works {
+        lang.pick("works", "funcționează")
+    } else {
+        lang.pick("does not answer", "nu răspunde")
+    };
     writeln!(out, "DNS: {works}").ok();
     if let Some(speed) = speed {
-        write!(out, "{}: {}", lang.pick("Download", "Descărcare"), text::speed_text(speed.download_mbps, lang)).ok();
+        write!(
+            out,
+            "{}: {}",
+            lang.pick("Download", "Descărcare"),
+            text::speed_text(speed.download_mbps, lang)
+        )
+        .ok();
         if let Some(upload) = speed.upload_mbps {
-            write!(out, ", {}: {}", lang.pick("upload", "încărcare"), text::speed_text(upload, lang)).ok();
+            write!(
+                out,
+                ", {}: {}",
+                lang.pick("upload", "încărcare"),
+                text::speed_text(upload, lang)
+            )
+            .ok();
         }
         writeln!(out).ok();
     }
@@ -100,7 +153,11 @@ pub fn diagnosis(
             r.address.map_or_else(|| "-".into(), |a| a.to_string()),
             r.ms.map_or_else(|| none.into(), |v| format!("{} ms", text::ms(v, lang))),
             format!("{}%", text::number(r.loss_pct, 0, lang)),
-            if r.ms.is_some() { format!("{} ms", text::number(r.jitter_ms, 1, lang)) } else { "-".into() },
+            if r.ms.is_some() {
+                format!("{} ms", text::number(r.jitter_ms, 1, lang))
+            } else {
+                "-".into()
+            },
         ]);
     }
     out.push_str(&table(&rows));
@@ -114,13 +171,22 @@ pub fn diagnosis(
                     text::dns_provider(r.provider, lang).to_string(),
                     r.server.to_string(),
                     r.ms.map_or_else(|| none.into(), |v| format!("{} ms", text::ms(v, lang))),
-                    if r.current { lang.pick("in use", "folosit acum").into() } else { String::new() },
+                    if r.current {
+                        lang.pick("in use", "folosit acum").into()
+                    } else {
+                        String::new()
+                    },
                 ]
             })
             .collect();
         out.push_str(&table(&rows));
     }
-    writeln!(out, "\n{}\n", lang.pick("IP configuration", "Configurația IP")).ok();
+    writeln!(
+        out,
+        "\n{}\n",
+        lang.pick("IP configuration", "Configurația IP")
+    )
+    .ok();
     out.push_str(&interfaces(&found.interfaces, lang));
     out.push('\n');
     out
@@ -128,7 +194,15 @@ pub fn diagnosis(
 
 pub fn provider(found: &Report, lang: Lang) -> String {
     let mut out = String::new();
-    writeln!(out, "{}", lang.pick("Internet connection report", "Raport despre conexiunea la internet")).ok();
+    writeln!(
+        out,
+        "{}",
+        lang.pick(
+            "Internet connection report",
+            "Raport despre conexiunea la internet"
+        )
+    )
+    .ok();
     writeln!(
         out,
         "{} {} {} {}",
@@ -148,7 +222,12 @@ pub fn provider(found: &Report, lang: Lang) -> String {
         )
         .ok();
     }
-    let number = text::count(found.outages.len() as i64, ("outage", "outages"), ("cădere", "căderi"), lang);
+    let number = text::count(
+        found.outages.len() as i64,
+        ("outage", "outages"),
+        ("cădere", "căderi"),
+        lang,
+    );
     writeln!(
         out,
         "{}: {number}, {} {}",
@@ -158,7 +237,13 @@ pub fn provider(found: &Report, lang: Lang) -> String {
     )
     .ok();
     for (name, stats) in [("IPv4", found.speed_v4), ("IPv6", found.speed_v6)] {
-        if let Some(SpeedStats { tests, min, median, max }) = stats {
+        if let Some(SpeedStats {
+            tests,
+            min,
+            median,
+            max,
+        }) = stats
+        {
             writeln!(
                 out,
                 "{} {name}: {} {}, {} {}, {} {} ({})",
@@ -213,8 +298,14 @@ mod tests {
 
     #[test]
     fn columns_line_up_with_romanian_letters() {
-        let text = table(&[vec!["Țintă".into(), "x".into()], vec!["a".into(), "y".into()]]);
-        let at: Vec<_> = text.lines().map(|l| l.chars().position(|c| c == 'x' || c == 'y')).collect();
+        let text = table(&[
+            vec!["Țintă".into(), "x".into()],
+            vec!["a".into(), "y".into()],
+        ]);
+        let at: Vec<_> = text
+            .lines()
+            .map(|l| l.chars().position(|c| c == 'x' || c == 'y'))
+            .collect();
         assert_eq!(at[0], at[1]);
         assert!(at[0].is_some());
     }

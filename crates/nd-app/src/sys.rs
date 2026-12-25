@@ -4,15 +4,17 @@
 mod imp {
     use windows::Win32::{
         Foundation::FILETIME,
+        Globalization::GetUserDefaultLocaleName,
         Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1},
         System::{
-            ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX},
+            ProcessStatus::{
+                K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+            },
             Threading::{
                 GetCurrentProcess, GetCurrentThread, GetProcessTimes, SetThreadPriority,
                 THREAD_PRIORITY_ABOVE_NORMAL,
             },
         },
-        Globalization::GetUserDefaultLocaleName,
         UI::WindowsAndMessaging::{
             GetSystemMetrics, SM_REMOTESESSION, SPI_GETCLIENTAREAANIMATION,
             SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
@@ -118,7 +120,9 @@ mod imp {
     pub fn keep_frames_on_time() {}
 
     pub fn locale() -> String {
-        std::env::var("LC_ALL").or_else(|_| std::env::var("LANG")).unwrap_or_default()
+        std::env::var("LC_ALL")
+            .or_else(|_| std::env::var("LANG"))
+            .unwrap_or_default()
     }
 
     pub fn cpu_ms() -> f64 {
@@ -138,12 +142,16 @@ pub use imp::*;
 
 /// The installer leaves its uninstaller next to the program; a portable copy has none.
 pub fn is_installed() -> bool {
-    std::env::current_exe().is_ok_and(|exe| exe.with_file_name("Uninstall Network Doctor.exe").is_file())
+    std::env::current_exe()
+        .is_ok_and(|exe| exe.with_file_name("Uninstall Network Doctor.exe").is_file())
 }
 
 /// Starts the downloaded installer and returns as soon as it runs on its own.
 pub fn start_installer(file: &std::path::Path) -> std::io::Result<()> {
-    std::process::Command::new(file).args(["--updated", "--force-run"]).spawn().map(drop)
+    std::process::Command::new(file)
+        .args(["--updated", "--force-run"])
+        .spawn()
+        .map(drop)
 }
 
 pub fn unix_ms() -> f64 {

@@ -65,7 +65,8 @@ impl Options {
                         "--motion" => o.motion = named(&value),
                         "--graphics" => o.graphics = named(&value),
                         "--place" => {
-                            let numbers: Vec<f32> = value.split(',').filter_map(|n| n.parse().ok()).collect();
+                            let numbers: Vec<f32> =
+                                value.split(',').filter_map(|n| n.parse().ok()).collect();
                             o.place = numbers.try_into().ok();
                         }
                         _ => {}
@@ -78,7 +79,8 @@ impl Options {
     }
 
     pub fn bounds(&self) -> Option<Bounds<Pixels>> {
-        self.place.map(|[x, y, w, h]| Bounds::new(point(px(x), px(y)), size(px(w), px(h))))
+        self.place
+            .map(|[x, y, w, h]| Bounds::new(point(px(x), px(y)), size(px(w), px(h))))
     }
 
     /// Copies with their own data do not count as the running app.
@@ -118,7 +120,9 @@ fn named<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
 }
 
 fn screen(name: &str) -> Option<Screen> {
-    Screen::ALL.into_iter().find(|s| shell::screen_name(*s, text::Lang::En).0 == name)
+    Screen::ALL
+        .into_iter()
+        .find(|s| shell::screen_name(*s, text::Lang::En).0 == name)
 }
 
 fn main() {
@@ -134,7 +138,10 @@ fn main() {
     let engine = if options.demo {
         Engine::demo()
     } else {
-        Engine::start(StartOptions { data_dir: options.data_dir.clone(), ..Default::default() })
+        Engine::start(StartOptions {
+            data_dir: options.data_dir.clone(),
+            ..Default::default()
+        })
     };
     gpui_platform::application()
         .with_assets(ui::Assets)
@@ -153,7 +160,8 @@ mod tests {
     #[test]
     fn the_command_line_is_forgiving() {
         assert!(parse("--tray").tray);
-        let o = parse("--demo --fake speed=0.05 --screen speed --theme light --place 10,20,900,660");
+        let o =
+            parse("--demo --fake speed=0.05 --screen speed --theme light --place 10,20,900,660");
         assert_eq!(o.fake, Some(Fake::Speed(0.05)));
         assert_eq!(o.screen, Some(Screen::Speed));
         assert_eq!(o.theme, Some(Theme::Light));
@@ -165,7 +173,10 @@ mod tests {
     #[test]
     fn test_copies_do_not_count_as_the_running_app() {
         assert_eq!(parse("").suffix(), "");
-        assert_ne!(parse("--data-dir C:/a").suffix(), parse("--data-dir C:/b").suffix());
+        assert_ne!(
+            parse("--data-dir C:/a").suffix(),
+            parse("--data-dir C:/b").suffix()
+        );
         assert!(!parse("--demo").suffix().is_empty());
     }
 }

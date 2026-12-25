@@ -1,11 +1,7 @@
 //! `--bench MODE:SECONDS:FILE` plays one kind of use and writes how regular the frames were.
 //! Modes: idle, probes, flow, look, scroll, tabs.
 
-use crate::{
-    model::Screen,
-    scene::stage::Flow,
-    shell::Shell,
-};
+use crate::{model::Screen, scene::stage::Flow, shell::Shell};
 use gpui::{Context, Window, point, px};
 use serde_json::json;
 use std::{path::PathBuf, time::Instant};
@@ -67,8 +63,11 @@ impl Bench {
     /// Asks for no frames at all: the point is that nothing happens.
     fn idle(window: &mut Window, cx: &mut Context<Shell>) {
         cx.spawn_in(window, async move |this, cx| {
-            let seconds = this.read_with(cx, |s, _| s.bench.as_ref().map_or(1.0, |b| b.plan.seconds))?;
-            cx.background_executor().timer(std::time::Duration::from_secs_f32(SETTLE + 2.0)).await;
+            let seconds =
+                this.read_with(cx, |s, _| s.bench.as_ref().map_or(1.0, |b| b.plan.seconds))?;
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs_f32(SETTLE + 2.0))
+                .await;
             this.update_in(cx, |shell, _, cx| {
                 let painted = shell.stage.read(cx).painted();
                 if let Some(bench) = &mut shell.bench {
@@ -76,7 +75,9 @@ impl Bench {
                     bench.painted = painted;
                 }
             })?;
-            cx.background_executor().timer(std::time::Duration::from_secs_f32(seconds)).await;
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs_f32(seconds))
+                .await;
             this.update_in(cx, |shell, window, cx| Self::finish(shell, window, cx))
         })
         .detach();
@@ -85,7 +86,9 @@ impl Bench {
     fn frame(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
         let now = Instant::now();
         let painted = shell.stage.read(cx).painted();
-        let Some(bench) = &mut shell.bench else { return };
+        let Some(bench) = &mut shell.bench else {
+            return;
+        };
         let time = bench.opened.elapsed().as_secs_f32();
         let mode = bench.plan.mode.clone();
         if time > SETTLE {
@@ -106,7 +109,10 @@ impl Bench {
             // The real test reports ten times per second.
             "flow" if (time * 10.0) as usize != bench.tabs => {
                 bench.tabs = (time * 10.0) as usize;
-                let flow = Flow { mbps: 300.0, down: true };
+                let flow = Flow {
+                    mbps: 300.0,
+                    down: true,
+                };
                 shell.stage.update(cx, |s, cx| {
                     s.set_visible(true, window, cx);
                     s.set_flow(Some(flow), window, cx);
@@ -114,7 +120,12 @@ impl Bench {
             }
             "look" => shell.stage.update(cx, |s, cx| {
                 s.set_visible(true, window, cx);
-                s.look_at((time * 1.3).sin() * 0.45, (time * 0.9).cos() * 0.4, window, cx);
+                s.look_at(
+                    (time * 1.3).sin() * 0.45,
+                    (time * 0.9).cos() * 0.4,
+                    window,
+                    cx,
+                );
             }),
             "probes" => {
                 shell.stage.update(cx, |s, cx| {
@@ -150,11 +161,22 @@ impl Bench {
     fn finish(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
         let (painted, tier, flat, costs) = {
             let stage = shell.stage.read(cx);
-            (stage.painted(), stage.tier(), stage.is_flat(), stage.log.costs.clone())
+            (
+                stage.painted(),
+                stage.tier(),
+                stage.is_flat(),
+                stage.log.costs.clone(),
+            )
         };
-        let refresh = window.refresh_interval(cx).map(|r| r.as_secs_f64() * 1000.0);
-        let gpu = window.gpu_specs().map(|g| (g.device_name, g.is_software_emulated));
-        let Some(bench) = shell.bench.take() else { return };
+        let refresh = window
+            .refresh_interval(cx)
+            .map(|r| r.as_secs_f64() * 1000.0);
+        let gpu = window
+            .gpu_specs()
+            .map(|g| (g.device_name, g.is_software_emulated));
+        let Some(bench) = shell.bench.take() else {
+            return;
+        };
         let (from, cpu) = bench.began.unwrap_or_default();
         let to = crate::sys::unix_ms();
         let result = json!({

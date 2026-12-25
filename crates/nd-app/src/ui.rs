@@ -2,8 +2,8 @@
 
 use crate::theme::{ActiveTheme as _, BODY, HEADING, SMALL, TITLE, Theme, tabular};
 use gpui::{
-    AnimationExt as _, AnyElement, App, AssetSource, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla,
-    IntoElement, Role, SharedString, SpringAnimation, SpringConfig, Stateful,
+    AnimationExt as _, AnyElement, App, AssetSource, BoxShadow, ClickEvent, Div, ElementId,
+    FontWeight, Hsla, IntoElement, Role, SharedString, SpringAnimation, SpringConfig, Stateful,
     StyleRefinement, Svg, Toggled, Window, div, point, prelude::*, px, svg,
 };
 use std::borrow::Cow;
@@ -18,14 +18,40 @@ macro_rules! icons {
 }
 
 icons!(
-    "home", "diagnostics", "repair", "speed", "wifi", "history", "tools", "adapters", "settings",
-    "copy", "open", "check", "cross", "warn", "skip", "refresh", "router", "computer", "cable",
-    "down", "up", "eye", "win-min", "win-max", "win-restore", "mark",
+    "home",
+    "diagnostics",
+    "repair",
+    "speed",
+    "wifi",
+    "history",
+    "tools",
+    "adapters",
+    "settings",
+    "copy",
+    "open",
+    "check",
+    "cross",
+    "warn",
+    "skip",
+    "refresh",
+    "router",
+    "computer",
+    "cable",
+    "down",
+    "up",
+    "eye",
+    "win-min",
+    "win-max",
+    "win-restore",
+    "mark",
 );
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
-        Ok(ICONS.iter().find(|(name, _)| *name == path).map(|(_, bytes)| Cow::Borrowed(*bytes)))
+        Ok(ICONS
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, bytes)| Cow::Borrowed(*bytes)))
     }
 
     fn list(&self, _: &str) -> anyhow::Result<Vec<SharedString>> {
@@ -34,7 +60,11 @@ impl AssetSource for Assets {
 }
 
 pub fn icon(name: &'static str, size: f32, color: Hsla) -> Svg {
-    svg().path(name).size(px(size)).flex_none().text_color(color)
+    svg()
+        .path(name)
+        .size(px(size))
+        .flex_none()
+        .text_color(color)
 }
 
 /// Quick, without a bounce that would read as playful.
@@ -43,7 +73,10 @@ pub fn snappy() -> SpringConfig {
 }
 
 /// Two pixels of ring, two pixels away, only for the keyboard.
-pub fn focus_ring(theme: &Theme, around: Hsla) -> impl FnOnce(StyleRefinement) -> StyleRefinement + use<> {
+pub fn focus_ring(
+    theme: &Theme,
+    around: Hsla,
+) -> impl FnOnce(StyleRefinement) -> StyleRefinement + use<> {
     let color = theme.accent;
     move |style| {
         let ring = |color, spread| BoxShadow {
@@ -119,7 +152,11 @@ impl Button {
             Kind::Primary => (t.accent, t.accent_hover, t.on_accent),
             Kind::Neutral => (t.raised, t.hover, t.text),
             Kind::Quiet => (t.raised.opacity(0.0), t.raised, t.text),
-            Kind::Danger => (t.danger, t.danger.blend(gpui::black().opacity(0.12)), t.on_danger),
+            Kind::Danger => (
+                t.danger,
+                t.danger.blend(gpui::black().opacity(0.12)),
+                t.on_danger,
+            ),
         };
         let still = self.busy || self.disabled;
         div()
@@ -143,7 +180,9 @@ impl Button {
             .whitespace_nowrap()
             .focus_visible(focus_ring(&t, self.around.unwrap_or(t.bg)))
             .when(!still, |d| {
-                d.cursor_pointer().hover(move |s| s.bg(hover)).active(|s| s.opacity(0.82))
+                d.cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .active(|s| s.opacity(0.82))
             })
             .when(self.disabled, |d| d.opacity(0.45))
             .children(self.icon.map(|name| icon(name, 17.0, text)))
@@ -158,15 +197,29 @@ impl Button {
 
 pub fn panel(cx: &App) -> Div {
     let t = cx.theme();
-    div().flex().flex_col().rounded(px(12.)).bg(t.panel).border_1().border_color(t.line)
+    div()
+        .flex()
+        .flex_col()
+        .rounded(px(12.))
+        .bg(t.panel)
+        .border_1()
+        .border_color(t.line)
 }
 
 pub fn title(text: impl Into<SharedString>) -> Div {
-    div().text_size(TITLE).line_height(px(31.)).font_weight(FontWeight::SEMIBOLD).child(text.into())
+    div()
+        .text_size(TITLE)
+        .line_height(px(31.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(text.into())
 }
 
 pub fn heading(text: impl Into<SharedString>) -> Div {
-    div().text_size(HEADING).line_height(px(23.)).font_weight(FontWeight::SEMIBOLD).child(text.into())
+    div()
+        .text_size(HEADING)
+        .line_height(px(23.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(text.into())
 }
 
 pub fn strong(text: impl Into<SharedString>) -> Div {
@@ -174,7 +227,11 @@ pub fn strong(text: impl Into<SharedString>) -> Div {
 }
 
 pub fn dim(text: impl Into<SharedString>, cx: &App) -> Div {
-    div().text_color(cx.theme().dim).text_size(SMALL).line_height(px(19.)).child(text.into())
+    div()
+        .text_color(cx.theme().dim)
+        .text_size(SMALL)
+        .line_height(px(19.))
+        .child(text.into())
 }
 
 /// Digits that keep their place.
@@ -183,7 +240,12 @@ pub fn figures(text: impl Into<SharedString>) -> Div {
 }
 
 /// A large value with a small unit.
-pub fn value(text: impl Into<SharedString>, unit: impl Into<SharedString>, size: f32, cx: &App) -> Div {
+pub fn value(
+    text: impl Into<SharedString>,
+    unit: impl Into<SharedString>,
+    size: f32,
+    cx: &App,
+) -> Div {
     div()
         .flex()
         .items_baseline()
@@ -236,7 +298,10 @@ pub fn screen_head(
 }
 
 /// Choices side by side, with a piece that slides under the chosen one.
-pub fn segmented<T: Copy + PartialEq + 'static, F: Fn(T, &mut Window, &mut App) + Clone + 'static>(
+pub fn segmented<
+    T: Copy + PartialEq + 'static,
+    F: Fn(T, &mut Window, &mut App) + Clone + 'static,
+>(
     id: &'static str,
     name: &'static str,
     width: f32,
@@ -291,7 +356,11 @@ pub fn segmented<T: Copy + PartialEq + 'static, F: Fn(T, &mut Window, &mut App) 
                 .id((id, i))
                 .role(Role::RadioButton)
                 .aria_label(label)
-                .aria_toggled(if i == at { Toggled::True } else { Toggled::False })
+                .aria_toggled(if i == at {
+                    Toggled::True
+                } else {
+                    Toggled::False
+                })
                 .tab_index(0)
                 .relative()
                 .w(px(step))
@@ -340,10 +409,16 @@ pub fn toggle(
                 .mt(px(3.))
                 .size(px(18.))
                 .rounded_full()
-                .bg(if on { t.on_accent } else { t.text.opacity(0.75) })
+                .bg(if on {
+                    t.on_accent
+                } else {
+                    t.text.opacity(0.75)
+                })
                 .with_spring(
                     "thumb",
-                    SpringAnimation::new(snappy()).to(px(if on { 21. } else { 3. })).with_epsilon(0.1),
+                    SpringAnimation::new(snappy())
+                        .to(px(if on { 21. } else { 3. }))
+                        .with_epsilon(0.1),
                     |d, left| d.ml(left),
                 ),
         )
@@ -402,7 +477,14 @@ pub fn empty(
         .p(px(40.))
         .child(icon(icon_name, 28.0, t.dim))
         .child(heading(name).mt(px(8.)).text_center())
-        .child(div().max_w(px(440.)).text_center().text_color(t.dim).line_height(px(21.)).child(note.into()))
+        .child(
+            div()
+                .max_w(px(440.))
+                .text_center()
+                .text_color(t.dim)
+                .line_height(px(21.))
+                .child(note.into()),
+        )
         .children(action.map(|a| div().mt(px(14.)).child(a)))
 }
 
@@ -418,20 +500,37 @@ pub fn problem(text: impl Into<SharedString>, action: Option<AnyElement>, cx: &A
         .rounded(px(10.))
         .bg(t.bad.opacity(0.1))
         .child(icon("warn", 18.0, t.bad))
-        .child(div().flex_1().min_w_0().line_height(px(21.)).child(text.into()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .line_height(px(21.))
+                .child(text.into()),
+        )
         .children(action)
 }
 
 /// A thin line that fills.
 pub fn progress(id: &'static str, share: f32, cx: &App) -> Div {
     let t = cx.theme();
-    div().h(px(3.)).w_full().rounded_full().overflow_hidden().bg(t.sunken).child(
-        div().h_full().w_full().rounded_full().bg(t.accent).with_spring(
-            id,
-            SpringAnimation::new(SpringConfig::new(160.0, 26.0, 1.0))
-                .to(gpui::AnimationPhase(share))
-                .with_epsilon(0.002),
-            |d, share| d.w(gpui::relative(share.0.clamp(0.0, 1.0))),
-        ),
-    )
+    div()
+        .h(px(3.))
+        .w_full()
+        .rounded_full()
+        .overflow_hidden()
+        .bg(t.sunken)
+        .child(
+            div()
+                .h_full()
+                .w_full()
+                .rounded_full()
+                .bg(t.accent)
+                .with_spring(
+                    id,
+                    SpringAnimation::new(SpringConfig::new(160.0, 26.0, 1.0))
+                        .to(gpui::AnimationPhase(share))
+                        .with_epsilon(0.002),
+                    |d, share| d.w(gpui::relative(share.0.clamp(0.0, 1.0))),
+                ),
+        )
 }

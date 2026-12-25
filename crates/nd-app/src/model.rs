@@ -57,7 +57,13 @@ pub struct Slot<T> {
 
 impl<T> Default for Slot<T> {
     fn default() -> Self {
-        Self { value: None, at: 0, busy: false, error: None, ticket: 0 }
+        Self {
+            value: None,
+            at: 0,
+            busy: false,
+            error: None,
+            ticket: 0,
+        }
     }
 }
 
@@ -181,7 +187,10 @@ pub enum ModelEvent {
     Screen,
     Speed,
     Look,
-    Alert { title: SharedString, body: SharedString },
+    Alert {
+        title: SharedString,
+        body: SharedString,
+    },
 }
 
 impl EventEmitter<ModelEvent> for Model {}
@@ -226,8 +235,9 @@ pub struct Model {
 
 impl Model {
     pub fn new(engine: Engine, demo: bool, fake: Option<Fake>, cx: &mut Context<Self>) -> Self {
-        let view_file =
-            (!demo).then(|| engine.log_dir().parent().map(|dir| dir.join("view.json"))).flatten();
+        let view_file = (!demo)
+            .then(|| engine.log_dir().parent().map(|dir| dir.join("view.json")))
+            .flatten();
         let view = view_file
             .as_ref()
             .and_then(|file| std::fs::read(file).ok())
@@ -236,7 +246,10 @@ impl Model {
         let events = engine.events();
         cx.spawn(async move |this, cx| {
             while let Ok(event) = events.recv().await {
-                if this.update(cx, |this, cx| this.on_event(event, cx)).is_err() {
+                if this
+                    .update(cx, |this, cx| this.on_event(event, cx))
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -327,7 +340,10 @@ impl Model {
                     );
                 }
                 if body.is_empty() {
-                    body = lang.pick("The connection is back to normal.", "Conexiunea a revenit la normal.");
+                    body = lang.pick(
+                        "The connection is back to normal.",
+                        "Conexiunea a revenit la normal.",
+                    );
                 }
                 cx.emit(ModelEvent::Alert {
                     title: title.into(),
@@ -402,11 +418,16 @@ impl Model {
             cx.notify();
             return;
         }
-        self.load(|m| &mut m.quick, self.engine.quick_check(), cx, |this, cx| {
-            if let Some(quick) = this.quick.value.filter(|_| this.quick.error.is_none()) {
-                cx.emit(ModelEvent::Checked(quick));
-            }
-        });
+        self.load(
+            |m| &mut m.quick,
+            self.engine.quick_check(),
+            cx,
+            |this, cx| {
+                if let Some(quick) = this.quick.value.filter(|_| this.quick.error.is_none()) {
+                    cx.emit(ModelEvent::Checked(quick));
+                }
+            },
+        );
     }
 
     pub fn check_if_older(&mut self, age: Millis, cx: &mut Context<Self>) {
@@ -454,7 +475,8 @@ impl Model {
                 this.update(cx, |this, cx| {
                     this.dns_rows.push(row);
                     this.dns_rows.sort_by(|a, b| {
-                        a.ms.unwrap_or(f32::MAX).total_cmp(&b.ms.unwrap_or(f32::MAX))
+                        a.ms.unwrap_or(f32::MAX)
+                            .total_cmp(&b.ms.unwrap_or(f32::MAX))
                     });
                     cx.notify();
                 })?;
@@ -552,7 +574,12 @@ impl Model {
                 this.speed.stop = None;
                 this.speed.result.finish(ticket, result);
                 // Stopping before anything was measured is not a fault.
-                this.speed.trouble = this.speed.result.error.take().filter(|e| *e != Error::Cancelled);
+                this.speed.trouble = this
+                    .speed
+                    .result
+                    .error
+                    .take()
+                    .filter(|e| *e != Error::Cancelled);
                 if this.screen != Screen::Speed && this.screen != Screen::Home {
                     this.announce_speed(cx);
                 }
@@ -589,7 +616,12 @@ impl Model {
             return;
         }
         self.scanning = scan;
-        self.load(|m| &mut m.wifi, self.engine.wifi(scan), cx, |this, _| this.scanning = false);
+        self.load(
+            |m| &mut m.wifi,
+            self.engine.wifi(scan),
+            cx,
+            |this, _| this.scanning = false,
+        );
     }
 
     pub fn set_range(&mut self, range: Range, cx: &mut Context<Self>) {
@@ -598,7 +630,12 @@ impl Model {
     }
 
     pub fn load_history(&mut self, cx: &mut Context<Self>) {
-        self.load(|m| &mut m.history, self.engine.history(self.range), cx, |_, _| {});
+        self.load(
+            |m| &mut m.history,
+            self.engine.history(self.range),
+            cx,
+            |_, _| {},
+        );
     }
 
     pub fn load_outages(&mut self, cx: &mut Context<Self>) {
@@ -606,9 +643,14 @@ impl Model {
     }
 
     pub fn load_adapters(&mut self, cx: &mut Context<Self>) {
-        self.load(|m| &mut m.adapters, self.engine.adapters(), cx, |_, cx| {
-            cx.emit(ModelEvent::Look);
-        });
+        self.load(
+            |m| &mut m.adapters,
+            self.engine.adapters(),
+            cx,
+            |_, cx| {
+                cx.emit(ModelEvent::Look);
+            },
+        );
     }
 
     /// The adapter the connection most likely uses.
@@ -620,7 +662,9 @@ impl Model {
                 .flatten()
                 .filter(|a| a.status == AdapterStatus::Connected)
         };
-        connected().find(|a| a.kind == AdapterKind::Ethernet).or_else(|| connected().next())
+        connected()
+            .find(|a| a.kind == AdapterKind::Ethernet)
+            .or_else(|| connected().next())
     }
 
     pub fn change_adapter(&mut self, id: AdapterId, work: AdapterWork, cx: &mut Context<Self>) {
@@ -645,8 +689,14 @@ impl Model {
                     Ok(()) if refused > 0 => {
                         let text = text::count(
                             refused.into(),
-                            ("setting was refused by the driver, the rest are in effect.", "settings were refused by the driver, the rest are in effect."),
-                            ("setare a fost refuzată de driver, restul sunt active.", "setări au fost refuzate de driver, restul sunt active."),
+                            (
+                                "setting was refused by the driver, the rest are in effect.",
+                                "settings were refused by the driver, the rest are in effect.",
+                            ),
+                            (
+                                "setare a fost refuzată de driver, restul sunt active.",
+                                "setări au fost refuzate de driver, restul sunt active.",
+                            ),
                             lang,
                         );
                         this.toast(Tone::Good, text, cx);
@@ -834,11 +884,14 @@ impl Model {
     pub fn change_view(&mut self, change: impl FnOnce(&mut ViewSettings), cx: &mut Context<Self>) {
         change(&mut self.view);
         if let (Some(file), Ok(bytes)) = (self.view_file.clone(), serde_json::to_vec(&self.view)) {
-            cx.background_executor().spawn(async move {
-                let draft = file.with_extension("tmp");
-                std::fs::write(&draft, bytes).and_then(|()| std::fs::rename(&draft, &file)).ok();
-            })
-            .detach();
+            cx.background_executor()
+                .spawn(async move {
+                    let draft = file.with_extension("tmp");
+                    std::fs::write(&draft, bytes)
+                        .and_then(|()| std::fs::rename(&draft, &file))
+                        .ok();
+                })
+                .detach();
         }
         cx.notify();
     }
@@ -854,7 +907,10 @@ impl Model {
     // Updates
 
     pub fn check_update(&mut self, quietly: bool, cx: &mut Context<Self>) {
-        if matches!(self.update, UpdateState::Checking | UpdateState::Downloading(..)) {
+        if matches!(
+            self.update,
+            UpdateState::Checking | UpdateState::Downloading(..)
+        ) {
             return;
         }
         let before = std::mem::replace(&mut self.update, UpdateState::Checking);
@@ -911,7 +967,8 @@ impl Model {
                 match crate::sys::start_installer(file) {
                     Ok(()) => cx.quit(),
                     Err(error) => {
-                        self.engine.log("update", &format!("the installer did not start: {error}"));
+                        self.engine
+                            .log("update", &format!("the installer did not start: {error}"));
                         self.update = UpdateState::Failed(Error::Failed);
                         cx.notify();
                     }
@@ -932,7 +989,11 @@ impl Model {
                 self.speed.result.value.as_ref(),
                 cx.lang(),
             );
-            self.copy(text, cx.tr("The report is copied.", "Raportul e copiat."), cx);
+            self.copy(
+                text,
+                cx.tr("The report is copied.", "Raportul e copiat."),
+                cx,
+            );
         }
     }
 

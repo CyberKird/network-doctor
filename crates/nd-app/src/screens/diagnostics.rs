@@ -5,25 +5,43 @@ use crate::{
     theme::{ActiveTheme as _, MONO},
     ui::{self, Kind, button, dim, figures, heading, icon, panel, problem, strong},
 };
-use gpui::{AnyElement, Context, Hsla, IntoElement, SharedString, Window, div, prelude::*, px, relative};
+use gpui::{
+    AnyElement, Context, Hsla, IntoElement, SharedString, Window, div, prelude::*, px, relative,
+};
 use nd_core::{DiagnosisStep, Reading, Target, Verdict, now};
 
-const TARGETS: [Target; 4] = [Target::Router, Target::Cloudflare, Target::Google, Target::Website];
+const TARGETS: [Target; 4] = [
+    Target::Router,
+    Target::Cloudflare,
+    Target::Google,
+    Target::Website,
+];
 
 impl Page {
-    pub(super) fn diagnostics(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn diagnostics(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let lang = cx.lang();
         let narrow = room(window).0 < NARROW;
         let model = self.model.read(cx);
         let run = &model.diagnosing.result;
         let found = run.value.as_ref();
         let (title, advice): (&str, &str) = if run.busy {
-            (lang.pick("Measuring the connection", "Se măsoară conexiunea"), "")
+            (
+                lang.pick("Measuring the connection", "Se măsoară conexiunea"),
+                "",
+            )
         } else {
             match found {
-                Some(d) if d.verdict == Verdict::Good => {
-                    (lang.pick("Stable connection, no loss", "Conexiune stabilă, fără pierderi"), "")
-                }
+                Some(d) if d.verdict == Verdict::Good => (
+                    lang.pick(
+                        "Stable connection, no loss",
+                        "Conexiune stabilă, fără pierderi",
+                    ),
+                    "",
+                ),
                 Some(d) => text::verdict(d.verdict, lang),
                 None => (lang.pick("Diagnostics", "Diagnostic"), ""),
             }
@@ -32,11 +50,14 @@ impl Page {
             title,
             advice,
             vec![
-                button("copy-report", lang.pick("Copy the report", "Copiază raportul"))
-                    .icon("copy")
-                    .disabled(found.is_none())
-                    .on_click(cx, self.act(|m, cx| m.copy_report(cx)))
-                    .into_any_element(),
+                button(
+                    "copy-report",
+                    lang.pick("Copy the report", "Copiază raportul"),
+                )
+                .icon("copy")
+                .disabled(found.is_none())
+                .on_click(cx, self.act(|m, cx| m.copy_report(cx)))
+                .into_any_element(),
                 button("run", lang.pick("Run again", "Rulează din nou"))
                     .kind(Kind::Primary)
                     .busy(run.busy)
@@ -45,7 +66,10 @@ impl Page {
             ],
             cx,
         );
-        let error = run.error.filter(|_| !run.busy).map(|e| problem(text::error(e, lang), None, cx));
+        let error = run
+            .error
+            .filter(|_| !run.busy)
+            .map(|e| problem(text::error(e, lang), None, cx));
         let mut parts = vec![head.into_any_element()];
         parts.extend(error.map(IntoElement::into_any_element));
         parts.push(
@@ -87,17 +111,32 @@ impl Page {
         };
         let online = found.is_some_and(|d| d.online);
         let cell = |text: SharedString, color: Hsla, width: f32| {
-            figures(text).w(px(width)).flex_none().text_right().whitespace_nowrap().text_color(color)
+            figures(text)
+                .w(px(width))
+                .flex_none()
+                .text_right()
+                .whitespace_nowrap()
+                .text_color(color)
         };
-        let line = || div().flex().items_center().h(px(42.)).border_t_1().border_color(t.line);
+        let line = || {
+            div()
+                .flex()
+                .items_center()
+                .h(px(42.))
+                .border_t_1()
+                .border_color(t.line)
+        };
         let row = |target: Target| {
             let r = reading(target);
-            let address = r.and_then(|r| r.address).filter(|_| target != Target::Website);
+            let address = r
+                .and_then(|r| r.address)
+                .filter(|_| target != Target::Website);
             let (ms, color) = match r {
                 None => (String::new(), t.dim),
-                Some(Reading { ms: Some(ms), .. }) => {
-                    (format!("{} ms", text::ms(ms, lang)), if ms >= 100.0 { t.warn } else { t.text })
-                }
+                Some(Reading { ms: Some(ms), .. }) => (
+                    format!("{} ms", text::ms(ms, lang)),
+                    if ms >= 100.0 { t.warn } else { t.text },
+                ),
                 // A router that ignores ping is not broken while the internet works.
                 Some(_) if online && target == Target::Router => {
                     (lang.pick("ignores ping", "ignoră pingul").into(), t.dim)
@@ -105,10 +144,12 @@ impl Page {
                 Some(_) => (lang.pick("no answer", "fără răspuns").into(), t.bad),
             };
             let answered = r.filter(|r| r.ms.is_some());
-            let loss =
-                answered.map_or_else(String::new, |r| format!("{}%", text::number(r.loss_pct, 0, lang)));
-            let jitter =
-                answered.map_or_else(String::new, |r| format!("{} ms", text::number(r.jitter_ms, 1, lang)));
+            let loss = answered.map_or_else(String::new, |r| {
+                format!("{}%", text::number(r.loss_pct, 0, lang))
+            });
+            let jitter = answered.map_or_else(String::new, |r| {
+                format!("{} ms", text::number(r.jitter_ms, 1, lang))
+            });
             let grade = |bad: bool| if bad { t.warn } else { t.text };
             line()
                 .child(
@@ -121,12 +162,23 @@ impl Page {
                         .gap(px(8.))
                         .child(strong(text::target(target, lang)).whitespace_nowrap())
                         .children(address.map(|a| {
-                            figures(a.to_string()).text_color(t.dim).text_size(px(13.5)).truncate()
+                            figures(a.to_string())
+                                .text_color(t.dim)
+                                .text_size(px(13.5))
+                                .truncate()
                         })),
                 )
                 .child(cell(ms.into(), color, 92.))
-                .child(cell(loss.into(), grade(answered.is_some_and(|r| r.loss_pct >= 5.0)), 64.))
-                .child(cell(jitter.into(), grade(answered.is_some_and(|r| r.jitter_ms >= 30.0)), 66.))
+                .child(cell(
+                    loss.into(),
+                    grade(answered.is_some_and(|r| r.loss_pct >= 5.0)),
+                    64.,
+                ))
+                .child(cell(
+                    jitter.into(),
+                    grade(answered.is_some_and(|r| r.jitter_ms >= 30.0)),
+                    66.,
+                ))
         };
         let when = found.map(|d| {
             let at = text::moment(d.at, now(), lang);
@@ -152,22 +204,31 @@ impl Page {
                     .h(px(34.))
                     .items_center()
                     .text_size(px(13.5))
-                    .child(div().flex_1().text_color(t.dim).child(lang.pick("Target", "Țintă")))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_color(t.dim)
+                            .child(lang.pick("Target", "Țintă")),
+                    )
                     .child(cell(lang.pick("Response", "Răspuns").into(), t.dim, 92.))
                     .child(cell(lang.pick("Loss", "Pierderi").into(), t.dim, 64.))
                     .child(cell("Jitter".into(), t.dim, 66.)),
             )
             .children(TARGETS.map(row))
             .child(
-                line().child(strong(lang.pick("Site names (DNS)", "Numele site-urilor (DNS)"))).child(
-                    div().ml_auto().children(dns_works.map(|works| {
+                line()
+                    .child(strong(
+                        lang.pick("Site names (DNS)", "Numele site-urilor (DNS)"),
+                    ))
+                    .child(div().ml_auto().children(dns_works.map(|works| {
                         if works {
                             div().child(lang.pick("are found", "se găsesc"))
                         } else {
-                            div().text_color(t.bad).child(lang.pick("are not found", "nu se găsesc"))
+                            div()
+                                .text_color(t.bad)
+                                .child(lang.pick("are not found", "nu se găsesc"))
                         }
-                    })),
-                ),
+                    }))),
             )
             .into_any_element()
     }
@@ -191,15 +252,20 @@ impl Page {
                 self.act(move |m, cx| {
                     if let Some(d) = &m.diagnosing.result.value {
                         let text = report::interfaces(&d.interfaces, lang);
-                        let said =
-                            lang.pick("The IP configuration is copied.", "Configurația IP e copiată.");
+                        let said = lang.pick(
+                            "The IP configuration is copied.",
+                            "Configurația IP e copiată.",
+                        );
                         m.copy(text, said, cx);
                     }
                 }),
             );
         let body = match interfaces {
             None => dim(lang.pick("Reading", "Se citește"), cx),
-            Some([]) => dim(lang.pick("No connected interface.", "Nicio interfață conectată."), cx),
+            Some([]) => dim(
+                lang.pick("No connected interface.", "Nicio interfață conectată."),
+                cx,
+            ),
             Some(list) => div()
                 .rounded(px(8.))
                 .bg(t.sunken)
@@ -209,7 +275,10 @@ impl Page {
                 .line_height(px(20.))
                 .overflow_hidden()
                 .children(report::interfaces(list, lang).lines().map(|l| {
-                    div().whitespace_nowrap().min_h(px(20.)).child(SharedString::from(l.to_string()))
+                    div()
+                        .whitespace_nowrap()
+                        .min_h(px(20.))
+                        .child(SharedString::from(l.to_string()))
                 })),
         };
         panel(cx)
@@ -233,7 +302,9 @@ impl Page {
         let model = self.model.read(cx);
         let rows = &model.dns_rows;
         let slowest = rows.iter().filter_map(|r| r.ms).fold(1.0, f32::max);
-        let advice = (!model.dns.busy && !rows.is_empty()).then(|| dns_advice(rows, lang)).flatten();
+        let advice = (!model.dns.busy && !rows.is_empty())
+            .then(|| dns_advice(rows, lang))
+            .flatten();
         let label = if rows.is_empty() {
             lang.pick("Compare", "Compară")
         } else {
@@ -266,7 +337,9 @@ impl Page {
                             strong(text::dns_provider(r.provider, lang))
                                 .when(r.current, |d| d.text_color(t.good)),
                         )
-                        .when(r.current, |d| d.child(dim(lang.pick("in use", "folosit acum"), cx)))
+                        .when(r.current, |d| {
+                            d.child(dim(lang.pick("in use", "folosit acum"), cx))
+                        })
                         .child(figures(time).ml_auto()),
                 )
                 .child(
@@ -274,7 +347,11 @@ impl Page {
                         div()
                             .h_full()
                             .rounded_full()
-                            .bg(if r.current { t.accent } else { t.dim.opacity(0.55) })
+                            .bg(if r.current {
+                                t.accent
+                            } else {
+                                t.dim.opacity(0.55)
+                            })
                             .w(bar),
                     ),
                 )
@@ -297,7 +374,9 @@ impl Page {
                             .on_click(cx, self.act(|m, cx| m.benchmark_dns(cx))),
                     ),
             )
-            .when(rows.is_empty() && !model.dns.busy, |d| d.child(dim(hint, cx).mt(px(6.))))
+            .when(rows.is_empty() && !model.dns.busy, |d| {
+                d.child(dim(hint, cx).mt(px(6.)))
+            })
             .children(rows.iter().map(row))
             .children(advice.map(|text| {
                 div()
@@ -305,7 +384,13 @@ impl Page {
                     .gap(px(8.))
                     .mt(px(8.))
                     .child(icon("check", 17.0, t.good))
-                    .child(div().flex_1().text_size(px(14.)).line_height(px(20.)).child(text))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .child(text),
+                    )
             }))
             .into_any_element()
     }
@@ -349,18 +434,37 @@ mod tests {
     use nd_core::{DnsProvider, DnsRow};
 
     fn row(provider: DnsProvider, ms: Option<f32>, current: bool) -> DnsRow {
-        DnsRow { provider, server: [1, 1, 1, 1].into(), ms, current }
+        DnsRow {
+            provider,
+            server: [1, 1, 1, 1].into(),
+            ms,
+            current,
+        }
     }
 
     #[test]
     fn dns_advice_needs_a_gain_that_is_felt() {
         use DnsProvider::*;
-        let near = [row(Cloudflare, Some(14.0), false), row(System, Some(20.0), true)];
+        let near = [
+            row(Cloudflare, Some(14.0), false),
+            row(System, Some(20.0), true),
+        ];
         assert_eq!(dns_advice(&near, Lang::En), None);
-        let far = [row(Cloudflare, Some(14.0), false), row(System, Some(64.0), true)];
+        let far = [
+            row(Cloudflare, Some(14.0), false),
+            row(System, Some(64.0), true),
+        ];
         assert!(dns_advice(&far, Lang::Ro).unwrap().contains("50 ms"));
         let dead = [row(Cloudflare, Some(14.0), false), row(System, None, true)];
-        assert!(dns_advice(&dead, Lang::En).unwrap().contains("does not answer"));
-        assert!(dns_advice(&[row(System, None, true)], Lang::En).unwrap().contains("No DNS"));
+        assert!(
+            dns_advice(&dead, Lang::En)
+                .unwrap()
+                .contains("does not answer")
+        );
+        assert!(
+            dns_advice(&[row(System, None, true)], Lang::En)
+                .unwrap()
+                .contains("No DNS")
+        );
     }
 }

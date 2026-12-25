@@ -4,7 +4,9 @@ use crate::{
     model::Model,
     text::{self, ActiveLang as _, Lang},
     theme::{ActiveTheme as _, Theme},
-    ui::{self, button, dim, figures, heading, icon, panel, problem, row, segmented, strong, toggle},
+    ui::{
+        self, button, dim, figures, heading, icon, panel, problem, row, segmented, strong, toggle,
+    },
 };
 use gpui::{AnyElement, Context, IntoElement, Window, div, prelude::*, px};
 use nd_core::{MonitorState, MonitorWarning, Outage, Range, Severity, SpeedSource, now};
@@ -20,10 +22,24 @@ impl Page {
         let status = &model.monitor;
         let (title, note) = if on {
             let (title, advice) = text::monitor_state(status.state, lang);
-            let since = status.since.filter(|_| status.state != MonitorState::Pending).map(|since| {
-                format!("{} {}.", lang.pick("Since", "Din"), text::moment(since, now(), lang))
-            });
-            (title, [Some(advice.to_string()), since].into_iter().flatten().collect::<Vec<_>>().join(" "))
+            let since = status
+                .since
+                .filter(|_| status.state != MonitorState::Pending)
+                .map(|since| {
+                    format!(
+                        "{} {}.",
+                        lang.pick("Since", "Din"),
+                        text::moment(since, now(), lang)
+                    )
+                });
+            (
+                title,
+                [Some(advice.to_string()), since]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            )
         } else {
             (
                 lang.pick("History", "Istoric"),
@@ -73,8 +89,12 @@ impl Page {
         let note = if on {
             let used = text::data((model.monitor.data_today_mb.max(0.0) * 1e6) as u64, lang);
             match lang {
-                Lang::En => format!("Stays in the tray when you close the window. Used {used} today."),
-                Lang::Ro => format!("Rămâne lângă ceas când închizi fereastra. A folosit {used} azi."),
+                Lang::En => {
+                    format!("Stays in the tray when you close the window. Used {used} today.")
+                }
+                Lang::Ro => {
+                    format!("Rămâne lângă ceas când închizi fereastra. A folosit {used} azi.")
+                }
             }
         } else {
             lang.pick(
@@ -85,9 +105,13 @@ impl Page {
         };
         let name = lang.pick("Monitor the connection", "Monitorizează conexiunea");
         let control = toggle("monitor", name, on, false, cx, move |on, _, cx| {
-            entity.update(cx, |m, cx| m.change_settings(|s| s.monitor.enabled = on, cx));
+            entity.update(cx, |m, cx| {
+                m.change_settings(|s| s.monitor.enabled = on, cx)
+            });
         });
-        panel(cx).child(row(strong(name), note, control, true, cx)).into_any_element()
+        panel(cx)
+            .child(row(strong(name), note, control, true, cx))
+            .into_any_element()
     }
 
     fn latency_panel(&self, narrow: bool, lang: Lang, cx: &Context<Self>) -> AnyElement {
@@ -101,21 +125,35 @@ impl Page {
             (Range::Year, lang.pick("Year", "An")),
         ];
         let name = lang.pick("Range", "Interval");
-        let choose = segmented("range", name, 372.0, &ranges, model.range, cx, move |range, _, cx| {
-            entity.update(cx, |m, cx| m.set_range(range, cx));
-        });
+        let choose = segmented(
+            "range",
+            name,
+            372.0,
+            &ranges,
+            model.range,
+            cx,
+            move |range, _, cx| {
+                entity.update(cx, |m, cx| m.set_range(range, cx));
+            },
+        );
         let has = model.history.value.as_ref().is_some_and(|h| {
             // Fewer points than this do not make a line.
             h.latency.iter().filter(|p| p.internet_ms.is_some()).count() > 2
         });
         let body = if has {
-            div().h(px(210.)).child(self.latency.clone()).into_any_element()
+            div()
+                .h(px(210.))
+                .child(self.latency.clone())
+                .into_any_element()
         } else {
             let (name, note) = match (&model.history.value, model.history.error) {
                 (_, Some(error)) => (text::error(error, lang), ""),
                 (None, None) => (lang.pick("Reading the history", "Se citește istoricul"), ""),
                 _ => (
-                    lang.pick("Nothing recorded in this range", "Nimic înregistrat în acest interval"),
+                    lang.pick(
+                        "Nothing recorded in this range",
+                        "Nimic înregistrat în acest interval",
+                    ),
                     lang.pick(
                         "With the monitor on, the first points show up within minutes.",
                         "Cu monitorul pornit, primele puncte apar în câteva minute.",
@@ -169,7 +207,11 @@ impl Page {
                 || lang.pick("still going on", "încă în curs").to_string(),
                 |end| text::duration(end - o.start, lang),
             );
-            let color = if o.state.severity() == Severity::Error { t.bad } else { t.warn };
+            let color = if o.state.severity() == Severity::Error {
+                t.bad
+            } else {
+                t.warn
+            };
             let place = o.segment.map_or("", |s| text::segment(s, lang));
             div()
                 .flex()
@@ -179,7 +221,11 @@ impl Page {
                 .border_t_1()
                 .border_color(t.line)
                 .child(div().size(px(8.)).rounded_full().flex_none().bg(color))
-                .child(figures(text::moment(o.start, now(), lang)).w(px(130.)).flex_none())
+                .child(
+                    figures(text::moment(o.start, now(), lang))
+                        .w(px(130.))
+                        .flex_none(),
+                )
                 .child(strong(text::outage(o.state, lang)).flex_1())
                 .child(div().w(px(180.)).flex_none().text_color(t.dim).child(place))
                 .when(o.vpn, |d| d.child(dim("VPN", cx)))
@@ -193,17 +239,24 @@ impl Page {
             } else {
                 lang.pick("No outage recorded.", "Nicio cădere înregistrată.")
             };
-            div().py(px(12.)).border_t_1().border_color(t.line).text_color(t.dim).child(text)
+            div()
+                .py(px(12.))
+                .border_t_1()
+                .border_color(t.line)
+                .text_color(t.dim)
+                .child(text)
         } else {
-            div().children(list.iter().take(shown).map(row)).when(more > 0, |d| {
-                let text = text::count(
-                    more as i64,
-                    ("older one is in the log.", "older ones are in the log."),
-                    ("mai veche e în jurnal.", "mai vechi sunt în jurnal."),
-                    lang,
-                );
-                d.child(dim(text, cx).py(px(10.)).border_t_1().border_color(t.line))
-            })
+            div()
+                .children(list.iter().take(shown).map(row))
+                .when(more > 0, |d| {
+                    let text = text::count(
+                        more as i64,
+                        ("older one is in the log.", "older ones are in the log."),
+                        ("mai veche e în jurnal.", "mai vechi sunt în jurnal."),
+                        lang,
+                    );
+                    d.child(dim(text, cx).py(px(10.)).border_t_1().border_color(t.line))
+                })
         };
         let import = (model.engine.can_import_net_watch() && !model.demo).then(|| {
             button("import", lang.pick("Import Net Watch", "Importă Net Watch"))
@@ -228,9 +281,12 @@ impl Page {
                             .on_click(cx, self.act(|m, cx| m.open_log(cx))),
                     )
                     .child(
-                        button("provider", lang.pick("Report for the provider", "Raport pentru furnizor"))
-                            .icon("copy")
-                            .on_click(cx, self.act(move |m, cx| m.copy_provider_report(days, cx))),
+                        button(
+                            "provider",
+                            lang.pick("Report for the provider", "Raport pentru furnizor"),
+                        )
+                        .icon("copy")
+                        .on_click(cx, self.act(move |m, cx| m.copy_provider_report(days, cx))),
                     ),
             )
             .child(body)
@@ -239,7 +295,11 @@ impl Page {
 
     fn speed_panel(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let model = self.model.read(cx);
-        let has = model.history.value.as_ref().is_some_and(|h| !h.speed.is_empty());
+        let has = model
+            .history
+            .value
+            .as_ref()
+            .is_some_and(|h| !h.speed.is_empty());
         let t = cx.theme();
         let note = lang.pick(
             "Dots are your tests, the line is the small probes of the monitor.",
@@ -251,7 +311,10 @@ impl Page {
             .pb(px(14.))
             .gap(px(4.))
             .child(heading(lang.pick("Download speed", "Viteza de descărcare")))
-            .when(has, |d| d.child(dim(note, cx)).child(div().mt(px(8.)).h(px(170.)).child(self.speeds.clone())))
+            .when(has, |d| {
+                d.child(dim(note, cx))
+                    .child(div().mt(px(8.)).h(px(170.)).child(self.speeds.clone()))
+            })
             .when(!has, |d| {
                 d.child(
                     div()
@@ -261,7 +324,10 @@ impl Page {
                         .py(px(8.))
                         .child(icon("speed", 18.0, t.dim))
                         .child(dim(
-                            lang.pick("No speed measured in this range.", "Nicio viteză măsurată în acest interval."),
+                            lang.pick(
+                                "No speed measured in this range.",
+                                "Nicio viteză măsurată în acest interval.",
+                            ),
                             cx,
                         )),
                 )
@@ -271,7 +337,9 @@ impl Page {
 
     fn fill_charts(&self, t: &Theme, lang: Lang, cx: &mut Context<Self>) {
         let model = self.model.read(cx);
-        let Some(history) = &model.history.value else { return };
+        let Some(history) = &model.history.value else {
+            return;
+        };
         let days = match model.range {
             Range::Day => 1,
             Range::Week => 7,
@@ -289,7 +357,11 @@ impl Page {
             .map(|o| Band {
                 from: o.start,
                 to: o.end.unwrap_or(to),
-                color: if o.state.severity() == Severity::Error { t.bad } else { t.warn },
+                color: if o.state.severity() == Severity::Error {
+                    t.bad
+                } else {
+                    t.warn
+                },
             })
             .collect();
         let latency = ChartData {
@@ -297,14 +369,22 @@ impl Page {
                 Series {
                     name: "Internet",
                     color: t.series[1],
-                    points: history.latency.iter().map(|p| (p.at, p.internet_ms)).collect(),
+                    points: history
+                        .latency
+                        .iter()
+                        .map(|p| (p.at, p.internet_ms))
+                        .collect(),
                     filled: true,
                     dots: false,
                 },
                 Series {
                     name: "Router",
                     color: t.series[0],
-                    points: history.latency.iter().map(|p| (p.at, p.router_ms)).collect(),
+                    points: history
+                        .latency
+                        .iter()
+                        .map(|p| (p.at, p.router_ms))
+                        .collect(),
                     filled: false,
                     dots: false,
                 },

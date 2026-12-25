@@ -97,7 +97,11 @@ impl Page {
             .flex_none()
             .mx(px(-MARGIN))
             .h(px(high))
-            .child(self.stage.clone().cached(StyleRefinement::default().size_full()))
+            .child(
+                self.stage
+                    .clone()
+                    .cached(StyleRefinement::default().size_full()),
+            )
     }
 
     fn scrolling(&self, content: Vec<AnyElement>) -> AnyElement {
@@ -129,7 +133,10 @@ const NARROW: f32 = 780.0;
 /// Size of the area right of the navigation and below the title bar.
 fn room(window: &Window) -> (f32, f32) {
     let size = window.viewport_size();
-    (f32::from(size.width) - SIDE, f32::from(size.height) - crate::shell::BAR)
+    (
+        f32::from(size.width) - SIDE,
+        f32::from(size.height) - crate::shell::BAR,
+    )
 }
 
 impl Render for Page {

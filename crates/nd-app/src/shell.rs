@@ -26,7 +26,17 @@ use std::time::Duration;
 pub const BAR: f32 = 44.0;
 const ITEM: f32 = 38.0;
 
-actions!(shell, [NextFocus, PreviousFocus, Refresh, Dismiss, NextScreen, PreviousScreen]);
+actions!(
+    shell,
+    [
+        NextFocus,
+        PreviousFocus,
+        Refresh,
+        Dismiss,
+        NextScreen,
+        PreviousScreen
+    ]
+);
 
 #[derive(Clone, PartialEq, Debug, gpui::Action)]
 #[action(namespace = shell, no_json)]
@@ -42,11 +52,21 @@ pub fn keys() -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-shift-tab", PreviousScreen, None),
     ];
     let numbers = if cfg!(target_os = "macos") {
-        ["cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9"]
+        [
+            "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9",
+        ]
     } else {
-        ["ctrl-1", "ctrl-2", "ctrl-3", "ctrl-4", "ctrl-5", "ctrl-6", "ctrl-7", "ctrl-8", "ctrl-9"]
+        [
+            "ctrl-1", "ctrl-2", "ctrl-3", "ctrl-4", "ctrl-5", "ctrl-6", "ctrl-7", "ctrl-8",
+            "ctrl-9",
+        ]
     };
-    keys.extend(numbers.into_iter().enumerate().map(|(i, key)| KeyBinding::new(key, GoTo(i), None)));
+    keys.extend(
+        numbers
+            .into_iter()
+            .enumerate()
+            .map(|(i, key)| KeyBinding::new(key, GoTo(i), None)),
+    );
     keys
 }
 
@@ -83,7 +103,9 @@ impl Shell {
                 }
                 cx.notify();
             }),
-            cx.observe_window_visibility(window, |this, _, window, cx| this.update_stage(window, cx)),
+            cx.observe_window_visibility(window, |this, _, window, cx| {
+                this.update_stage(window, cx)
+            }),
             cx.observe_window_appearance(window, |_, _, cx| app::apply_look(cx)),
             cx.observe_window_bounds(window, |_, window, cx| app::remember_window(window, cx)),
             cx.observe_global_in::<crate::theme::Theme>(window, |this, window, cx| {
@@ -115,7 +137,11 @@ impl Shell {
         let asks = model.read(cx).confirm.is_some();
         if asks && !self.asking {
             self.before = window.focused(cx);
-            let safe = if model.read(cx).confirm.as_ref().is_some_and(|c| c.danger) { &self.no } else { &self.yes };
+            let safe = if model.read(cx).confirm.as_ref().is_some_and(|c| c.danger) {
+                &self.no
+            } else {
+                &self.yes
+            };
             window.focus(&safe.clone(), cx);
         } else if !asks && self.asking {
             let back = self.before.take().unwrap_or(self.focus.clone());
@@ -126,11 +152,19 @@ impl Shell {
         cx.notify();
     }
 
-    fn on_model(&mut self, _: &Entity<Model>, event: &ModelEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_model(
+        &mut self,
+        _: &Entity<Model>,
+        event: &ModelEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match event {
             ModelEvent::Checked(quick) => {
                 self.update_line(window, cx);
-                let ms = quick.internet_ms.or(quick.router_ms.filter(|_| quick.online));
+                let ms = quick
+                    .internet_ms
+                    .or(quick.router_ms.filter(|_| quick.online));
                 self.stage.update(cx, |s, cx| s.probe(ms, window, cx));
             }
             ModelEvent::Screen => {
@@ -139,8 +173,13 @@ impl Shell {
             }
             ModelEvent::Speed => {
                 let speed = &self.model.read(cx).speed;
-                let flow = speed.now.filter(|s| speed.running && s.phase != SpeedPhase::Latency);
-                let flow = flow.map(|s| Flow { mbps: s.mbps, down: s.phase == SpeedPhase::Download });
+                let flow = speed
+                    .now
+                    .filter(|s| speed.running && s.phase != SpeedPhase::Latency);
+                let flow = flow.map(|s| Flow {
+                    mbps: s.mbps,
+                    down: s.phase == SpeedPhase::Download,
+                });
                 self.stage.update(cx, |s, cx| s.set_flow(flow, window, cx));
             }
             ModelEvent::Look => {
@@ -172,7 +211,8 @@ impl Shell {
         }
         let tier = self.stage.read(cx).tier();
         if tier != Tier::Flat && self.model.read(cx).view.tier != Some(tier) {
-            self.model.update(cx, |m, cx| m.change_view(|v| v.tier = Some(tier), cx));
+            self.model
+                .update(cx, |m, cx| m.change_view(|v| v.tier = Some(tier), cx));
         }
     }
 
@@ -184,7 +224,11 @@ impl Shell {
     fn move_focus(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.asking {
             // Only the two answers can be reached while a question is open.
-            let next = if self.yes.is_focused(window) { &self.no } else { &self.yes };
+            let next = if self.yes.is_focused(window) {
+                &self.no
+            } else {
+                &self.yes
+            };
             window.focus(&next.clone(), cx);
         } else if back {
             window.focus_prev(cx);
@@ -216,20 +260,27 @@ impl Shell {
     fn title_bar(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
         let t = cx.theme();
         let lang = cx.lang();
-        let control = |id: &'static str, name: &'static str, icon_name: &'static str, area, close: bool| {
-            div()
-                .id(id)
-                .role(Role::Button)
-                .aria_label(name)
-                .window_control_area(area)
-                .flex()
-                .items_center()
-                .justify_center()
-                .w(px(46.))
-                .h(px(32.))
-                .hover(move |s| if close { s.bg(gpui::rgb(0xc42b1c)) } else { s.bg(t.text.opacity(0.08)) })
-                .child(icon(icon_name, 18.0, t.text))
-        };
+        let control =
+            |id: &'static str, name: &'static str, icon_name: &'static str, area, close: bool| {
+                div()
+                    .id(id)
+                    .role(Role::Button)
+                    .aria_label(name)
+                    .window_control_area(area)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .w(px(46.))
+                    .h(px(32.))
+                    .hover(move |s| {
+                        if close {
+                            s.bg(gpui::rgb(0xc42b1c))
+                        } else {
+                            s.bg(t.text.opacity(0.08))
+                        }
+                    })
+                    .child(icon(icon_name, 18.0, t.text))
+            };
         let maximized = window.is_maximized();
         div()
             .id("title-bar")
@@ -241,15 +292,27 @@ impl Shell {
             .h(px(BAR))
             .w_full()
             .when(cfg!(windows), |d| {
-                d.child(control("min", lang.pick("Minimize", "Minimizează"), "win-min", WindowControlArea::Min, false))
-                    .child(control(
-                        "max",
-                        lang.pick("Maximize", "Maximizează"),
-                        if maximized { "win-restore" } else { "win-max" },
-                        WindowControlArea::Max,
-                        false,
-                    ))
-                    .child(control("close", lang.pick("Close", "Închide"), "cross", WindowControlArea::Close, true))
+                d.child(control(
+                    "min",
+                    lang.pick("Minimize", "Minimizează"),
+                    "win-min",
+                    WindowControlArea::Min,
+                    false,
+                ))
+                .child(control(
+                    "max",
+                    lang.pick("Maximize", "Maximizează"),
+                    if maximized { "win-restore" } else { "win-max" },
+                    WindowControlArea::Max,
+                    false,
+                ))
+                .child(control(
+                    "close",
+                    lang.pick("Close", "Închide"),
+                    "cross",
+                    WindowControlArea::Close,
+                    true,
+                ))
             })
     }
 
@@ -258,7 +321,11 @@ impl Shell {
         let lang = cx.lang();
         let model = self.model.clone();
         // At home the main buttons are at the bottom, and a message must not cover them.
-        let bottom = if model.read(cx).screen == Screen::Home { 122. } else { 20. };
+        let bottom = if model.read(cx).screen == Screen::Home {
+            122.
+        } else {
+            20.
+        };
         div()
             .absolute()
             .right(px(MARGIN))
@@ -305,7 +372,9 @@ impl Shell {
                             .hover(move |s| s.bg(t.hover))
                             .focus_visible(focus_ring(&t, back))
                             .child(icon("cross", 15.0, t.dim))
-                            .on_click(move |_, _, cx| model.update(cx, |m, cx| m.close_toast(id, cx))),
+                            .on_click(move |_, _, cx| {
+                                model.update(cx, |m, cx| m.close_toast(id, cx))
+                            }),
                     )
                     .with_animation(("toast-in", id as usize), ease(200), |d, x| {
                         d.opacity(x).mb(px(-10.0 * (1.0 - x)))
@@ -342,9 +411,18 @@ impl Shell {
             .flex_col()
             .gap(px(10.))
             .child(
-                div().text_size(px(20.)).line_height(px(27.)).font_weight(FontWeight::SEMIBOLD).child(confirm.title.clone()),
+                div()
+                    .text_size(px(20.))
+                    .line_height(px(27.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(confirm.title.clone()),
             )
-            .child(div().line_height(px(22.)).text_color(t.dim).child(confirm.body.clone()))
+            .child(
+                div()
+                    .line_height(px(22.))
+                    .text_color(t.dim)
+                    .child(confirm.body.clone()),
+            )
             .child(
                 div()
                     .flex()
@@ -358,12 +436,18 @@ impl Shell {
                     )
                     .child(
                         button("yes", confirm.action.clone())
-                            .kind(if confirm.danger { Kind::Danger } else { Kind::Primary })
+                            .kind(if confirm.danger {
+                                Kind::Danger
+                            } else {
+                                Kind::Primary
+                            })
                             .on_click(cx, move |_, window, cx| agree(window, cx))
                             .track_focus(&self.yes),
                     ),
             )
-            .with_animation("question-in", ease(170), |d, x| d.opacity(x).mt(px(14.0 * (1.0 - x))));
+            .with_animation("question-in", ease(170), |d, x| {
+                d.opacity(x).mt(px(14.0 * (1.0 - x)))
+            });
         div()
             .absolute()
             .inset_0()
@@ -375,13 +459,21 @@ impl Shell {
             .when(blurred, |d| {
                 #[cfg(windows)]
                 let d = d.child(
-                    gpui::surface(gpui::SurfaceSource::Backdrop { radius: px(9.), corner: px(0.) })
-                        .absolute()
-                        .inset_0(),
+                    gpui::surface(gpui::SurfaceSource::Backdrop {
+                        radius: px(9.),
+                        corner: px(0.),
+                    })
+                    .absolute()
+                    .inset_0(),
                 );
                 d
             })
-            .child(div().absolute().inset_0().bg(gpui::black().opacity(if t.dark { 0.42 } else { 0.24 })))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .bg(gpui::black().opacity(if t.dark { 0.42 } else { 0.24 })),
+            )
             .child(dialog)
     }
 }
@@ -421,9 +513,15 @@ fn line(model: &Model) -> Line {
         Some(Verdict::LoginPage) => ([Good, Poor, Unknown, Unknown], Some(1)),
         Some(Verdict::DnsDown) => ([Good, Good, Good, Bad], None),
         Some(Verdict::UnstableToRouter) => ([Good, Poor, Good, Good], None),
-        Some(Verdict::UnstableBeyondRouter | Verdict::HighLatency) => ([Good, Good, Poor, Poor], None),
+        Some(Verdict::UnstableBeyondRouter | Verdict::HighLatency) => {
+            ([Good, Good, Poor, Poor], None)
+        }
     };
-    Line { health, broken, first_link }
+    Line {
+        health,
+        broken,
+        first_link,
+    }
 }
 
 impl Render for Shell {
@@ -436,15 +534,22 @@ impl Render for Shell {
             .id("shell")
             .key_context("Shell")
             .track_focus(&self.focus)
-            .on_action(cx.listener(|this, _: &NextFocus, window, cx| this.move_focus(false, window, cx)))
-            .on_action(cx.listener(|this, _: &PreviousFocus, window, cx| this.move_focus(true, window, cx)))
+            .on_action(
+                cx.listener(|this, _: &NextFocus, window, cx| this.move_focus(false, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &PreviousFocus, window, cx| {
+                    this.move_focus(true, window, cx)
+                }),
+            )
             .on_action(cx.listener(|this, _: &Refresh, _, cx| this.refresh(cx)))
             .on_action(cx.listener(|this, _: &NextScreen, _, cx| this.step_screen(1, cx)))
             .on_action(cx.listener(|this, _: &PreviousScreen, _, cx| {
                 this.step_screen(Screen::ALL.len() - 1, cx);
             }))
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
-                this.model.update(cx, |m, cx| m.answer_confirm(false, window, cx));
+                this.model
+                    .update(cx, |m, cx| m.answer_confirm(false, window, cx));
             }))
             .on_action(cx.listener(|this, go: &GoTo, _, cx| {
                 if !this.asking {
@@ -459,18 +564,31 @@ impl Render for Shell {
             .font_family(FONT)
             .text_size(BODY)
             .line_height(px(22.))
-            .child(div().w(px(SIDE)).h_full().flex_none().child(self.nav.clone().cached(full())))
             .child(
-                div().flex().flex_col().flex_1().min_w_0().h_full().child(self.title_bar(window, cx)).child(
-                    div().flex_1().min_h_0().w_full().child(
-                        div()
-                            .size_full()
-                            .child(self.page.clone().cached(full()))
-                            .with_animation(("screen", screen as usize), ease(160), |d, x| {
-                                d.opacity(0.35 + 0.65 * x).pt(px(7.0 * (1.0 - x)))
-                            }),
+                div()
+                    .w(px(SIDE))
+                    .h_full()
+                    .flex_none()
+                    .child(self.nav.clone().cached(full())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(self.title_bar(window, cx))
+                    .child(
+                        div().flex_1().min_h_0().w_full().child(
+                            div()
+                                .size_full()
+                                .child(self.page.clone().cached(full()))
+                                .with_animation(("screen", screen as usize), ease(160), |d, x| {
+                                    d.opacity(0.35 + 0.65 * x).pt(px(7.0 * (1.0 - x)))
+                                }),
+                        ),
                     ),
-                ),
             )
             .child(deferred(self.toasts(cx)))
             .children(confirm.map(|confirm| deferred(self.question(&confirm, cx)).with_priority(1)))
@@ -494,12 +612,24 @@ impl Navigation {
                 cx.notify();
             }
         });
-        Self { seen: Self::look(model.read(cx)), model, _watch: watch }
+        Self {
+            seen: Self::look(model.read(cx)),
+            model,
+            _watch: watch,
+        }
     }
 
     fn look(model: &Model) -> (Screen, Option<Verdict>, bool, bool) {
-        let update = matches!(model.update, UpdateState::Available(_) | UpdateState::Ready(..));
-        (model.screen, model.quick.value.map(|q| q.verdict), update, model.speed.running)
+        let update = matches!(
+            model.update,
+            UpdateState::Available(_) | UpdateState::Ready(..)
+        );
+        (
+            model.screen,
+            model.quick.value.map(|q| q.verdict),
+            update,
+            model.speed.running,
+        )
     }
 }
 
@@ -525,8 +655,13 @@ impl Render for Navigation {
         let (color, state) = match verdict.map(Verdict::severity) {
             None | Some(Severity::Neutral) => (t.dim, lang.pick("Checking", "Se verifică")),
             Some(Severity::Good) => (t.good, lang.pick("Connected", "Conectat")),
-            Some(Severity::Warning) => (t.warn, lang.pick("Connected, with trouble", "Conectat, cu probleme")),
-            Some(Severity::Error) if verdict == Some(Verdict::DnsDown) => (t.bad, lang.pick("DNS fails", "DNS-ul nu merge")),
+            Some(Severity::Warning) => (
+                t.warn,
+                lang.pick("Connected, with trouble", "Conectat, cu probleme"),
+            ),
+            Some(Severity::Error) if verdict == Some(Verdict::DnsDown) => {
+                (t.bad, lang.pick("DNS fails", "DNS-ul nu merge"))
+            }
             Some(Severity::Error) => (t.bad, lang.pick("No internet", "Fără internet")),
         };
         div()
@@ -545,7 +680,12 @@ impl Render for Navigation {
                     .h(px(62.))
                     .px(px(20.))
                     .child(icon("mark", 20.0, t.good))
-                    .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).child("Network Doctor")),
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .font_weight(FontWeight::BOLD)
+                            .child("Network Doctor"),
+                    ),
             )
             .child(
                 div()
@@ -565,7 +705,9 @@ impl Render for Navigation {
                             .bg(if t.dark { t.raised } else { t.hover })
                             .with_spring(
                                 "chosen",
-                                SpringAnimation::new(snappy()).to(px(ITEM * at as f32)).with_epsilon(0.2),
+                                SpringAnimation::new(snappy())
+                                    .to(px(ITEM * at as f32))
+                                    .with_epsilon(0.2),
                                 |d, top| d.top(top),
                             ),
                     )
@@ -588,7 +730,11 @@ impl Render for Navigation {
                             .px(px(11.))
                             .rounded(px(8.))
                             .cursor_pointer()
-                            .font_weight(if here { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                            .font_weight(if here {
+                                FontWeight::SEMIBOLD
+                            } else {
+                                FontWeight::NORMAL
+                            })
                             .when(!here, |d| d.hover(move |s| s.bg(t.text.opacity(0.05))))
                             .focus_visible(focus_ring(&t, t.side))
                             .child(icon(icon_name, 19.0, if here { t.text } else { t.dim }))

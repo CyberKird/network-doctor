@@ -53,7 +53,11 @@ pub fn number(value: f32, decimals: usize, lang: Lang) -> String {
 }
 
 pub fn ms(value: f32, lang: Lang) -> String {
-    if value < 10.0 && value.fract() >= 0.05 { number(value, 1, lang) } else { number(value, 0, lang) }
+    if value < 10.0 && value.fract() >= 0.05 {
+        number(value, 1, lang)
+    } else {
+        number(value, 0, lang)
+    }
 }
 
 /// A speed in megabits, in the unit that shows it best. A slow line is never "0".
@@ -66,7 +70,10 @@ pub fn speed(mbps: f32, lang: Lang) -> (String, &'static str) {
     } else if kbps >= 99.5 {
         let text = number(mbps, 2, lang);
         // "0.1" reads better than "0.10".
-        (text.strip_suffix('0').map_or(text.clone(), Into::into), "Mb/s")
+        (
+            text.strip_suffix('0').map_or(text.clone(), Into::into),
+            "Mb/s",
+        )
     } else if kbps >= 0.95 {
         (number(kbps, 0, lang), "kb/s")
     } else if mbps > 0.0 {
@@ -130,7 +137,10 @@ pub fn moment(at: Millis, now: Millis, lang: Lang) -> String {
 
 pub fn stamp(at: Millis) -> String {
     let t = LocalTime::new(at);
-    format!("{:04}-{:02}-{:02} {:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute)
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        t.year, t.month, t.day, t.hour, t.minute
+    )
 }
 
 /// Romanian puts "de" between a number and its noun from 20 on, except after 1 to 19 hundreds.
@@ -154,7 +164,11 @@ pub fn duration(ms: i64, lang: Lang) -> String {
     }
     let (hours, minutes) = (minutes / 60, minutes % 60);
     if hours < 24 {
-        return if minutes == 0 { format!("{hours} h") } else { format!("{hours} h {minutes} min") };
+        return if minutes == 0 {
+            format!("{hours} h")
+        } else {
+            format!("{hours} h {minutes} min")
+        };
     }
     count(hours / 24, ("day", "days"), ("zi", "zile"), lang)
 }
@@ -164,40 +178,94 @@ pub fn verdict(verdict: Verdict, lang: Lang) -> (&'static str, &'static str) {
     use Verdict::*;
     let (en, ro) = match verdict {
         NoNetwork => (
-            ("You are not connected to any network", "Check the cable or join a Wi-Fi network. The adapter may also be switched off."),
-            ("Nu ești conectat la nicio rețea", "Verifică dacă e băgat cablul sau pornit Wi-Fi-ul. Adaptorul poate fi și oprit."),
+            (
+                "You are not connected to any network",
+                "Check the cable or join a Wi-Fi network. The adapter may also be switched off.",
+            ),
+            (
+                "Nu ești conectat la nicio rețea",
+                "Verifică dacă e băgat cablul sau pornit Wi-Fi-ul. Adaptorul poate fi și oprit.",
+            ),
         ),
         LoginPage => (
-            ("This network wants you to sign in", "Open the browser and accept the page of the hotel, café or company."),
-            ("Rețeaua cere autentificare", "Deschide browserul și acceptă pagina hotelului, a cafenelei sau a firmei."),
+            (
+                "This network wants you to sign in",
+                "Open the browser and accept the page of the hotel, café or company.",
+            ),
+            (
+                "Rețeaua cere autentificare",
+                "Deschide browserul și acceptă pagina hotelului, a cafenelei sau a firmei.",
+            ),
         ),
         RouterSilent => (
-            ("The router does not answer", "If its own page does not open either, unplug it for 10 seconds and plug it back in."),
-            ("Routerul nu răspunde", "Dacă nici pagina lui nu se deschide, scoate-l din priză 10 secunde și pornește-l din nou."),
+            (
+                "The router does not answer",
+                "If its own page does not open either, unplug it for 10 seconds and plug it back in.",
+            ),
+            (
+                "Routerul nu răspunde",
+                "Dacă nici pagina lui nu se deschide, scoate-l din priză 10 secunde și pornește-l din nou.",
+            ),
         ),
         NoInternet => (
-            ("The router works, the internet does not", "Restart the router. If it is not back in a few minutes, the problem is at your provider."),
-            ("Routerul merge, internetul nu", "Repornește routerul. Dacă nu revine în câteva minute, problema e la furnizor."),
+            (
+                "The router works, the internet does not",
+                "Restart the router. If it is not back in a few minutes, the problem is at your provider.",
+            ),
+            (
+                "Routerul merge, internetul nu",
+                "Repornește routerul. Dacă nu revine în câteva minute, problema e la furnizor.",
+            ),
         ),
         DnsDown => (
-            ("The internet works, but DNS does not", "Sites do not open by name. Clear the DNS cache first, then try public DNS."),
-            ("Internetul merge, dar DNS-ul nu", "Site-urile nu se deschid după nume. Golește cache-ul DNS, apoi încearcă un DNS public."),
+            (
+                "The internet works, but DNS does not",
+                "Sites do not open by name. Clear the DNS cache first, then try public DNS.",
+            ),
+            (
+                "Internetul merge, dar DNS-ul nu",
+                "Site-urile nu se deschid după nume. Golește cache-ul DNS, apoi încearcă un DNS public.",
+            ),
         ),
         UnstableToRouter => (
-            ("The link to the router is unstable", "Packets get lost inside your home. Move closer to the router or use a cable."),
-            ("Legătura cu routerul e instabilă", "Se pierd pachete încă din casă. Apropie-te de router sau treci pe cablu."),
+            (
+                "The link to the router is unstable",
+                "Packets get lost inside your home. Move closer to the router or use a cable.",
+            ),
+            (
+                "Legătura cu routerul e instabilă",
+                "Se pierd pachete încă din casă. Apropie-te de router sau treci pe cablu.",
+            ),
         ),
         UnstableBeyondRouter => (
-            ("Unstable connection after the router", "Packets get lost or arrive unevenly. Restart the router; if it stays like this, send the report to your provider."),
-            ("Conexiune instabilă după router", "Se pierd pachete sau întârzierea variază. Repornește routerul; dacă rămâne așa, trimite raportul furnizorului."),
+            (
+                "Unstable connection after the router",
+                "Packets get lost or arrive unevenly. Restart the router; if it stays like this, send the report to your provider.",
+            ),
+            (
+                "Conexiune instabilă după router",
+                "Se pierd pachete sau întârzierea variază. Repornește routerul; dacă rămâne așa, trimite raportul furnizorului.",
+            ),
         ),
         HighLatency => (
-            ("The internet works, but answers slowly", "Stop downloads and the VPN, then check again."),
-            ("Internetul merge, dar răspunde greu", "Oprește descărcările și VPN-ul, apoi verifică din nou."),
+            (
+                "The internet works, but answers slowly",
+                "Stop downloads and the VPN, then check again.",
+            ),
+            (
+                "Internetul merge, dar răspunde greu",
+                "Oprește descărcările și VPN-ul, apoi verifică din nou.",
+            ),
         ),
         PingBlocked => (
-            ("The internet works", "This network blocks ping, so response times are missing. That is not a fault."),
-            ("Internetul merge", "Rețeaua blochează pingul, așa că lipsesc timpii de răspuns. Nu e o defecțiune."),
+            (
+                "The internet works",
+                "This network blocks ping, so response times are missing. That is not a fault.",
+            ),
+            (
+                "Internetul merge",
+                "Rețeaua blochează pingul, așa că lipsesc timpii de răspuns. Nu e o defecțiune.",
+            ),
         ),
         Good => (("The internet works", ""), ("Internetul merge", "")),
     };
@@ -209,23 +277,71 @@ pub fn error(error: Error, lang: Lang) -> &'static str {
     use Error::*;
     let (en, ro) = match error {
         Cancelled => ("Stopped.", "Oprit."),
-        Declined => ("Cancelled: the permission prompt was not confirmed.", "Anulat: nu ai confirmat cererea de administrator."),
-        TimedOut => ("It took too long, and it may still have been applied. Check the result, details are in the log.", "A durat prea mult și e posibil să se fi aplicat totuși. Verifică rezultatul, detaliile sunt în jurnal."),
-        Unsupported => ("This system does not have that.", "Sistemul acesta nu are așa ceva."),
-        NoConnection => ("No connected adapter. Plug in the cable or join a Wi-Fi network first.", "Niciun adaptor conectat. Bagă întâi cablul sau conectează-te la Wi-Fi."),
-        AdapterMissing => ("The adapter is no longer there. Refresh the list.", "Adaptorul nu mai e conectat. Reîmprospătează lista."),
-        NothingToDo => ("The driver is already set for performance.", "Driverul e deja setat pentru performanță."),
-        Refused => ("The driver refused the changes. Nothing was modified.", "Driverul a refuzat schimbările. Nu s-a modificat nimic."),
+        Declined => (
+            "Cancelled: the permission prompt was not confirmed.",
+            "Anulat: nu ai confirmat cererea de administrator.",
+        ),
+        TimedOut => (
+            "It took too long, and it may still have been applied. Check the result, details are in the log.",
+            "A durat prea mult și e posibil să se fi aplicat totuși. Verifică rezultatul, detaliile sunt în jurnal.",
+        ),
+        Unsupported => (
+            "This system does not have that.",
+            "Sistemul acesta nu are așa ceva.",
+        ),
+        NoConnection => (
+            "No connected adapter. Plug in the cable or join a Wi-Fi network first.",
+            "Niciun adaptor conectat. Bagă întâi cablul sau conectează-te la Wi-Fi.",
+        ),
+        AdapterMissing => (
+            "The adapter is no longer there. Refresh the list.",
+            "Adaptorul nu mai e conectat. Reîmprospătează lista.",
+        ),
+        NothingToDo => (
+            "The driver is already set for performance.",
+            "Driverul e deja setat pentru performanță.",
+        ),
+        Refused => (
+            "The driver refused the changes. Nothing was modified.",
+            "Driverul a refuzat schimbările. Nu s-a modificat nimic.",
+        ),
         Offline => ("There is no internet right now.", "Acum nu e internet."),
-        NoAnswer => ("The server cannot be reached. Check the connection and try again.", "Serverul nu poate fi contactat. Verifică conexiunea și încearcă din nou."),
-        TooManyRequests => ("Too many tests in a row. Try again in a few minutes.", "Prea multe teste la rând. Încearcă din nou peste câteva minute."),
-        ServerError => ("The server has a problem. Try again later.", "Serverul are o problemă. Încearcă mai târziu."),
-        ConnectionLost => ("The connection dropped in the middle. Try again.", "Conexiunea a căzut la mijloc. Încearcă din nou."),
-        Disk => ("The file could not be written. Check the free space and try again.", "Fișierul nu a putut fi scris. Verifică spațiul liber și încearcă din nou."),
-        BadChecksum => ("The download is damaged and was discarded. Try again.", "Descărcarea e deteriorată și a fost aruncată. Încearcă din nou."),
-        NothingToImport => ("There is nothing usable to import.", "Nu e nimic de importat."),
-        Failed => ("It did not work. Details are in the log.", "Nu a mers. Detaliile sunt în jurnal."),
-        Internal => ("Something broke in the app. Details are in the log.", "S-a stricat ceva în aplicație. Detaliile sunt în jurnal."),
+        NoAnswer => (
+            "The server cannot be reached. Check the connection and try again.",
+            "Serverul nu poate fi contactat. Verifică conexiunea și încearcă din nou.",
+        ),
+        TooManyRequests => (
+            "Too many tests in a row. Try again in a few minutes.",
+            "Prea multe teste la rând. Încearcă din nou peste câteva minute.",
+        ),
+        ServerError => (
+            "The server has a problem. Try again later.",
+            "Serverul are o problemă. Încearcă mai târziu.",
+        ),
+        ConnectionLost => (
+            "The connection dropped in the middle. Try again.",
+            "Conexiunea a căzut la mijloc. Încearcă din nou.",
+        ),
+        Disk => (
+            "The file could not be written. Check the free space and try again.",
+            "Fișierul nu a putut fi scris. Verifică spațiul liber și încearcă din nou.",
+        ),
+        BadChecksum => (
+            "The download is damaged and was discarded. Try again.",
+            "Descărcarea e deteriorată și a fost aruncată. Încearcă din nou.",
+        ),
+        NothingToImport => (
+            "There is nothing usable to import.",
+            "Nu e nimic de importat.",
+        ),
+        Failed => (
+            "It did not work. Details are in the log.",
+            "Nu a mers. Detaliile sunt în jurnal.",
+        ),
+        Internal => (
+            "Something broke in the app. Details are in the log.",
+            "S-a stricat ceva în aplicație. Detaliile sunt în jurnal.",
+        ),
     };
     lang.pick(en, ro)
 }
@@ -240,7 +356,14 @@ pub struct ToolText {
 }
 
 pub fn tool(id: ToolId, lang: Lang) -> ToolText {
-    let t = |name, when, title, body, action, done| ToolText { name, when, title, body, action, done };
+    let t = |name, when, title, body, action, done| ToolText {
+        name,
+        when,
+        title,
+        body,
+        action,
+        done,
+    };
     use ToolId::*;
     match (id, lang) {
         (FlushDns, Lang::En) => t(
@@ -388,8 +511,14 @@ pub fn cost(cost: ToolCost, lang: Lang) -> &'static str {
 pub fn admin_note(lang: Lang) -> &'static str {
     let system = if cfg!(windows) { 0 } else { 1 };
     lang.pick(
-        ["Windows will ask for permission.", "The system will ask for permission."],
-        ["Windows îți va cere permisiunea de administrator.", "Sistemul îți va cere permisiunea de administrator."],
+        [
+            "Windows will ask for permission.",
+            "The system will ask for permission.",
+        ],
+        [
+            "Windows îți va cere permisiunea de administrator.",
+            "Sistemul îți va cere permisiunea de administrator.",
+        ],
     )[system]
 }
 
@@ -447,10 +576,19 @@ pub fn link_state(link: Link, state: LinkState, lang: Lang) -> &'static str {
         (Works, Link::Router) => ("Answers", "Răspunde"),
         (Works, Link::Internet) => ("Reachable", "Se ajunge la el"),
         (Works, Link::Dns) => ("Are found", "Se găsesc corect"),
-        (Skipped, _) => ("Not checked, an earlier link is broken", "Neverificat, o verigă dinainte e ruptă"),
+        (Skipped, _) => (
+            "Not checked, an earlier link is broken",
+            "Neverificat, o verigă dinainte e ruptă",
+        ),
         (AdapterDisabled, _) => ("The adapter is switched off", "Adaptorul e oprit"),
-        (NotConnected, _) => ("No cable and no Wi-Fi network", "Fără cablu și fără rețea Wi-Fi"),
-        (NoAddress, _) => ("The router gave it no address", "Nu a primit adresă de la router"),
+        (NotConnected, _) => (
+            "No cable and no Wi-Fi network",
+            "Fără cablu și fără rețea Wi-Fi",
+        ),
+        (NoAddress, _) => (
+            "The router gave it no address",
+            "Nu a primit adresă de la router",
+        ),
         (Silent, _) => ("Does not answer", "Nu răspunde"),
         (LoginPage, _) => ("Wants you to sign in first", "Cere întâi autentificare"),
         (NoInternet, _) => ("Cannot be reached", "Nu se ajunge la el"),
@@ -462,43 +600,97 @@ pub fn link_state(link: Link, state: LinkState, lang: Lang) -> &'static str {
 pub fn monitor_state(state: MonitorState, lang: Lang) -> (&'static str, &'static str) {
     use MonitorState::*;
     let (en, ro) = match state {
-        Pending => (("Measuring for the first time", ""), ("Se măsoară pentru prima dată", "")),
+        Pending => (
+            ("Measuring for the first time", ""),
+            ("Se măsoară pentru prima dată", ""),
+        ),
         Ok => (("Everything works", ""), ("Totul merge", "")),
         Loss => (
-            ("Packets get lost", "The speed looks fine, but calls and games suffer."),
-            ("Se pierd pachete", "Viteza pare bună, dar apelurile și jocurile suferă."),
+            (
+                "Packets get lost",
+                "The speed looks fine, but calls and games suffer.",
+            ),
+            (
+                "Se pierd pachete",
+                "Viteza pare bună, dar apelurile și jocurile suferă.",
+            ),
         ),
         Dslite => (
-            ("Old addresses (IPv4) are slow", "The provider's IPv4 tunnel is overloaded. IPv6 sites are fast."),
-            ("Adresele vechi (IPv4) merg greu", "Tunelul IPv4 al furnizorului e supraîncărcat. Site-urile cu IPv6 merg repede."),
+            (
+                "Old addresses (IPv4) are slow",
+                "The provider's IPv4 tunnel is overloaded. IPv6 sites are fast.",
+            ),
+            (
+                "Adresele vechi (IPv4) merg greu",
+                "Tunelul IPv4 al furnizorului e supraîncărcat. Site-urile cu IPv6 merg repede.",
+            ),
         ),
         Dns => (
-            ("The DNS of the router stopped answering", "Traffic still flows. Restart the router or use public DNS."),
-            ("DNS-ul routerului nu mai răspunde", "Traficul încă merge. Repornește routerul sau folosește un DNS public."),
+            (
+                "The DNS of the router stopped answering",
+                "Traffic still flows. Restart the router or use public DNS.",
+            ),
+            (
+                "DNS-ul routerului nu mai răspunde",
+                "Traficul încă merge. Repornește routerul sau folosește un DNS public.",
+            ),
         ),
         Slow => (
-            ("The connection is very slow", "It was measured twice. Check that nothing at home is downloading."),
-            ("Conexiunea e foarte lentă", "S-a măsurat de două ori. Verifică dacă nu descarcă ceva în casă."),
+            (
+                "The connection is very slow",
+                "It was measured twice. Check that nothing at home is downloading.",
+            ),
+            (
+                "Conexiunea e foarte lentă",
+                "S-a măsurat de două ori. Verifică dacă nu descarcă ceva în casă.",
+            ),
         ),
         Down => (
-            ("The internet is down", "The router works. If it is not back in a few minutes, call the provider."),
-            ("Internetul a căzut", "Routerul merge. Dacă nu revine în câteva minute, sună la furnizor."),
+            (
+                "The internet is down",
+                "The router works. If it is not back in a few minutes, call the provider.",
+            ),
+            (
+                "Internetul a căzut",
+                "Routerul merge. Dacă nu revine în câteva minute, sună la furnizor.",
+            ),
         ),
         Lan => (
-            ("The router cannot be reached", "Check the cable, the Wi-Fi and the power of the router."),
-            ("Nu se ajunge la router", "Verifică cablul, Wi-Fi-ul și alimentarea routerului."),
+            (
+                "The router cannot be reached",
+                "Check the cable, the Wi-Fi and the power of the router.",
+            ),
+            (
+                "Nu se ajunge la router",
+                "Verifică cablul, Wi-Fi-ul și alimentarea routerului.",
+            ),
         ),
         V6only => (
-            ("Only IPv6 works", "Many sites do not open. The problem is at the provider."),
-            ("Merge doar IPv6", "Multe site-uri nu se deschid. Problema e la furnizor."),
+            (
+                "Only IPv6 works",
+                "Many sites do not open. The problem is at the provider.",
+            ),
+            (
+                "Merge doar IPv6",
+                "Multe site-uri nu se deschid. Problema e la furnizor.",
+            ),
         ),
         V4only => (
-            ("Everything works", "IPv6 does not answer, which does no harm."),
+            (
+                "Everything works",
+                "IPv6 does not answer, which does no harm.",
+            ),
             ("Totul merge", "IPv6 nu răspunde, ceea ce nu încurcă."),
         ),
         Away => (
-            ("Another network", "This is not your home network, so nothing is recorded."),
-            ("Altă rețea", "Nu e rețeaua de acasă, așa că nu se înregistrează nimic."),
+            (
+                "Another network",
+                "This is not your home network, so nothing is recorded.",
+            ),
+            (
+                "Altă rețea",
+                "Nu e rețeaua de acasă, așa că nu se înregistrează nimic.",
+            ),
         ),
     };
     lang.pick(en, ro)
@@ -533,12 +725,33 @@ pub fn segment(segment: Segment, lang: Lang) -> &'static str {
 /// What the grade means for a person.
 pub fn grade(grade: Grade, lang: Lang) -> (&'static str, &'static str) {
     let (en, ro) = match grade {
-        Grade::APlus => (("A+", "Calls and games do not notice a download."), ("A+", "Apelurile și jocurile nu simt o descărcare.")),
-        Grade::A => (("A", "Calls and games stay smooth during a download."), ("A", "Apelurile și jocurile rămân fluide în timpul unei descărcări.")),
-        Grade::B => (("B", "Fast games may feel a download."), ("B", "Jocurile rapide pot simți o descărcare.")),
-        Grade::C => (("C", "Games stutter while something downloads."), ("C", "Jocurile se sacadează când se descarcă ceva.")),
-        Grade::D => (("D", "Calls break up while something downloads."), ("D", "Apelurile se întrerup când se descarcă ceva.")),
-        Grade::F => (("F", "One download makes everything else wait."), ("F", "O singură descărcare ține totul în loc.")),
+        Grade::APlus => (
+            ("A+", "Calls and games do not notice a download."),
+            ("A+", "Apelurile și jocurile nu simt o descărcare."),
+        ),
+        Grade::A => (
+            ("A", "Calls and games stay smooth during a download."),
+            (
+                "A",
+                "Apelurile și jocurile rămân fluide în timpul unei descărcări.",
+            ),
+        ),
+        Grade::B => (
+            ("B", "Fast games may feel a download."),
+            ("B", "Jocurile rapide pot simți o descărcare."),
+        ),
+        Grade::C => (
+            ("C", "Games stutter while something downloads."),
+            ("C", "Jocurile se sacadează când se descarcă ceva."),
+        ),
+        Grade::D => (
+            ("D", "Calls break up while something downloads."),
+            ("D", "Apelurile se întrerup când se descarcă ceva."),
+        ),
+        Grade::F => (
+            ("F", "One download makes everything else wait."),
+            ("F", "O singură descărcare ține totul în loc."),
+        ),
     };
     lang.pick(en, ro)
 }
@@ -554,20 +767,44 @@ pub fn band(band: Band, lang: Lang) -> &'static str {
 pub fn wifi_unavailable(why: WifiUnavailable, lang: Lang) -> (&'static str, &'static str) {
     let (en, ro) = match why {
         WifiUnavailable::NoAdapter => (
-            ("This computer has no Wi-Fi", "No Wi-Fi adapter was found. Everything else in the app works over the cable."),
-            ("Calculatorul acesta nu are Wi-Fi", "Nu s-a găsit niciun adaptor Wi-Fi. Restul aplicației merge normal prin cablu."),
+            (
+                "This computer has no Wi-Fi",
+                "No Wi-Fi adapter was found. Everything else in the app works over the cable.",
+            ),
+            (
+                "Calculatorul acesta nu are Wi-Fi",
+                "Nu s-a găsit niciun adaptor Wi-Fi. Restul aplicației merge normal prin cablu.",
+            ),
         ),
         WifiUnavailable::RadioOff => (
-            ("Wi-Fi is off", "Turn it on in the system, or leave airplane mode, then look again."),
-            ("Wi-Fi-ul e oprit", "Pornește-l din sistem sau ieși din modul avion, apoi caută din nou."),
+            (
+                "Wi-Fi is off",
+                "Turn it on in the system, or leave airplane mode, then look again.",
+            ),
+            (
+                "Wi-Fi-ul e oprit",
+                "Pornește-l din sistem sau ieși din modul avion, apoi caută din nou.",
+            ),
         ),
         WifiUnavailable::NeedsLocation => (
-            ("Windows hides Wi-Fi details", "It shows networks nearby only to apps that may use the location. Nothing leaves this computer."),
-            ("Windows ascunde datele Wi-Fi", "Arată rețelele din jur doar aplicațiilor cu acces la locație. Nimic nu pleacă din calculator."),
+            (
+                "Windows hides Wi-Fi details",
+                "It shows networks nearby only to apps that may use the location. Nothing leaves this computer.",
+            ),
+            (
+                "Windows ascunde datele Wi-Fi",
+                "Arată rețelele din jur doar aplicațiilor cu acces la locație. Nimic nu pleacă din calculator.",
+            ),
         ),
         WifiUnavailable::Unsupported => (
-            ("Wi-Fi details are not available here", "This system does not offer them to apps."),
-            ("Datele Wi-Fi nu sunt disponibile aici", "Sistemul acesta nu le oferă aplicațiilor."),
+            (
+                "Wi-Fi details are not available here",
+                "This system does not offer them to apps.",
+            ),
+            (
+                "Datele Wi-Fi nu sunt disponibile aici",
+                "Sistemul acesta nu le oferă aplicațiilor.",
+            ),
         ),
     };
     lang.pick(en, ro)
@@ -617,7 +854,10 @@ mod tests {
         for i in 1..20_000 {
             let mbps = i as f32 * 0.0001;
             let (number, _) = speed(mbps, Lang::En);
-            assert!(!matches!(number.as_str(), "0" | "0.0" | "0.00"), "{mbps} became {number}");
+            assert!(
+                !matches!(number.as_str(), "0" | "0.0" | "0.00"),
+                "{mbps} became {number}"
+            );
         }
         assert_eq!(data(12_300, Lang::Ro), "12 KB");
         assert_eq!(data(400, Lang::Ro), "400 B");
@@ -636,7 +876,9 @@ mod tests {
     #[test]
     fn romanian_uses_comma_below_and_no_long_dashes() {
         let source = include_str!("text.rs");
-        for wrong in ['\u{15f}', '\u{163}', '\u{15e}', '\u{162}', '\u{2013}', '\u{2014}'] {
+        for wrong in [
+            '\u{15f}', '\u{163}', '\u{15e}', '\u{162}', '\u{2013}', '\u{2014}',
+        ] {
             assert!(!source.contains(wrong), "{wrong:?}");
         }
     }

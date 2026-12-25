@@ -48,17 +48,15 @@ pub fn show_running(_: &str) -> bool {
 mod win {
     use super::*;
     use async_channel::{Receiver, Sender};
-    use std::{
-        cell::RefCell,
-        rc::Rc,
-        sync::OnceLock,
-    };
+    use std::{cell::RefCell, rc::Rc, sync::OnceLock};
     use windows::{
         Win32::{
-            Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM},
+            Foundation::{
+                ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM,
+            },
             Graphics::Gdi::{
-                BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateBitmap, CreateDIBSection, DIB_RGB_COLORS,
-                DeleteObject,
+                BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateBitmap, CreateDIBSection,
+                DIB_RGB_COLORS, DeleteObject,
             },
             System::{LibraryLoader::GetModuleHandleW, Threading::CreateMutexW},
             UI::{
@@ -126,8 +124,12 @@ mod win {
         /// Must be made on the thread that runs the message loop.
         pub fn new(suffix: &str) -> Option<(Self, Receiver<TrayEvent>)> {
             let (events, received) = async_channel::unbounded();
-            let state =
-                Rc::new(RefCell::new(State { events, look: None, icon: HICON::default(), shown: false }));
+            let state = Rc::new(RefCell::new(State {
+                events,
+                look: None,
+                icon: HICON::default(),
+                shown: false,
+            }));
             let class = name(suffix);
             taskbar_created();
             // SAFETY: the class name outlives the calls, and the state outlives the window,
@@ -176,7 +178,11 @@ mod win {
                 destroy(old);
             }
             state.look = Some(look);
-            state.shown = notify(self.window, &state, if state.shown { NIM_MODIFY } else { NIM_ADD });
+            state.shown = notify(
+                self.window,
+                &state,
+                if state.shown { NIM_MODIFY } else { NIM_ADD },
+            );
             state.shown
         }
 
@@ -209,7 +215,11 @@ mod win {
         }
     }
 
-    fn notify(window: HWND, state: &State, action: windows::Win32::UI::Shell::NOTIFY_ICON_MESSAGE) -> bool {
+    fn notify(
+        window: HWND,
+        state: &State,
+        action: windows::Win32::UI::Shell::NOTIFY_ICON_MESSAGE,
+    ) -> bool {
         let mut data = NOTIFYICONDATAW {
             cbSize: size_of::<NOTIFYICONDATAW>() as u32,
             hWnd: window,
@@ -285,7 +295,9 @@ mod win {
     }
 
     fn menu(window: HWND, state: &Rc<RefCell<State>>) {
-        let Some(look) = state.borrow().look.clone() else { return };
+        let Some(look) = state.borrow().look.clone() else {
+            return;
+        };
         // SAFETY: plain menu calls; the strings are copied by the system.
         let chosen = unsafe {
             let Ok(menu) = CreatePopupMenu() else { return };
@@ -328,7 +340,12 @@ mod win {
         }
     }
 
-    unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    unsafe extern "system" fn procedure(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
         if let Some(state) = state_of(window) {
             let send = |event| {
                 state.borrow().events.try_send(event).ok();

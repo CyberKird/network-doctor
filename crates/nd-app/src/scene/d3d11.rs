@@ -119,7 +119,10 @@ fn buffer(device: &ID3D11Device, bytes: &[u8], bind: D3D11_BIND_FLAG) -> Result<
         BindFlags: bind.0 as u32,
         ..Default::default()
     };
-    let init = D3D11_SUBRESOURCE_DATA { pSysMem: padded.as_ptr().cast(), ..Default::default() };
+    let init = D3D11_SUBRESOURCE_DATA {
+        pSysMem: padded.as_ptr().cast(),
+        ..Default::default()
+    };
     let mut out = None;
     // SAFETY: the initial data is as long as the buffer and outlives the call.
     unsafe { device.CreateBuffer(&desc, Some(&init), Some(&mut out))? };
@@ -140,7 +143,10 @@ fn texture(
         MipLevels: 1,
         ArraySize: 1,
         Format: format,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: samples, Quality: 0 },
+        SampleDesc: DXGI_SAMPLE_DESC {
+            Count: samples,
+            Quality: 0,
+        },
         Usage: D3D11_USAGE_DEFAULT,
         BindFlags: bind as u32,
         ..Default::default()
@@ -152,9 +158,7 @@ fn texture(
     });
     let mut out = None;
     // SAFETY: the pixels cover the whole texture at the pitch given above.
-    unsafe {
-        device.CreateTexture2D(&desc, init.as_ref().map(|i| i as *const _), Some(&mut out))?
-    };
+    unsafe { device.CreateTexture2D(&desc, init.as_ref().map(|i| i as *const _), Some(&mut out))? };
     made(out)
 }
 
@@ -212,15 +216,20 @@ impl Gpu {
             MultisampleEnable: true.into(),
             ..Default::default()
         };
-        let slanted = D3D11_RASTERIZER_DESC { SlopeScaledDepthBias: 1.6, ..rasterizer };
+        let slanted = D3D11_RASTERIZER_DESC {
+            SlopeScaledDepthBias: 1.6,
+            ..rasterizer
+        };
         let depth_desc = D3D11_DEPTH_STENCIL_DESC {
             DepthEnable: true.into(),
             DepthWriteMask: D3D11_DEPTH_WRITE_MASK_ALL,
             DepthFunc: D3D11_COMPARISON_LESS,
             ..Default::default()
         };
-        let read_only =
-            D3D11_DEPTH_STENCIL_DESC { DepthWriteMask: D3D11_DEPTH_WRITE_MASK_ZERO, ..depth_desc };
+        let read_only = D3D11_DEPTH_STENCIL_DESC {
+            DepthWriteMask: D3D11_DEPTH_WRITE_MASK_ZERO,
+            ..depth_desc
+        };
         let mut blend = D3D11_BLEND_DESC::default();
         blend.RenderTarget[0] = D3D11_RENDER_TARGET_BLEND_DESC {
             BlendEnable: true.into(),
@@ -280,7 +289,10 @@ impl Gpu {
             // SAFETY: plain creation call.
             unsafe {
                 device.CreateQuery(
-                    &D3D11_QUERY_DESC { Query: kind, MiscFlags: 0 },
+                    &D3D11_QUERY_DESC {
+                        Query: kind,
+                        MiscFlags: 0,
+                    },
                     Some(&mut out),
                 )?
             };
@@ -326,7 +338,11 @@ impl Gpu {
 
     fn update_meshes(&mut self, slots: &[MeshSlot]) -> Result<()> {
         for (index, slot) in slots.iter().enumerate() {
-            if self.meshes.get(index).is_some_and(|m| m.version == slot.version) {
+            if self
+                .meshes
+                .get(index)
+                .is_some_and(|m| m.version == slot.version)
+            {
                 continue;
             }
             let vertices = bytemuck::cast_slice(&slot.mesh.vertices);
@@ -369,8 +385,14 @@ impl Gpu {
 
     fn new_shadow(&self, size: u32) -> Result<Shadow> {
         let bind = D3D11_BIND_DEPTH_STENCIL.0 | D3D11_BIND_SHADER_RESOURCE.0;
-        let map =
-            texture(&self.device, (size, size / 2), DXGI_FORMAT_R16_TYPELESS, 1, bind, None)?;
+        let map = texture(
+            &self.device,
+            (size, size / 2),
+            DXGI_FORMAT_R16_TYPELESS,
+            1,
+            bind,
+            None,
+        )?;
         let depth_view = D3D11_DEPTH_STENCIL_VIEW_DESC {
             Format: DXGI_FORMAT_D16_UNORM,
             ViewDimension: D3D11_DSV_DIMENSION_TEXTURE2D,
@@ -380,16 +402,26 @@ impl Gpu {
             Format: DXGI_FORMAT_R16_UNORM,
             ViewDimension: D3D11_SRV_DIMENSION_TEXTURE2D,
             Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 {
-                Texture2D: D3D11_TEX2D_SRV { MostDetailedMip: 0, MipLevels: 1 },
+                Texture2D: D3D11_TEX2D_SRV {
+                    MostDetailedMip: 0,
+                    MipLevels: 1,
+                },
             },
         };
         let (mut view, mut source) = (None, None);
         // SAFETY: both views name formats that are compatible with the typeless map.
         unsafe {
-            self.device.CreateDepthStencilView(&map, Some(&depth_view), Some(&mut view))?;
-            self.device.CreateShaderResourceView(&map, Some(&source_view), Some(&mut source))?;
+            self.device
+                .CreateDepthStencilView(&map, Some(&depth_view), Some(&mut view))?;
+            self.device
+                .CreateShaderResourceView(&map, Some(&source_view), Some(&mut source))?;
         }
-        Ok(Shadow { size, key: Vec::new(), view: made(view)?, source: made(source)? })
+        Ok(Shadow {
+            size,
+            key: Vec::new(),
+            view: made(view)?,
+            source: made(source)?,
+        })
     }
 
     fn update_shadow(
@@ -403,7 +435,11 @@ impl Gpu {
         }
         let meshes = &self.meshes;
         let shadow = self.shadow.as_mut().context("shadow")?;
-        let wanted = || draws.iter().map(|d| (meshes[d.mesh].version, d.model.to_cols_array()));
+        let wanted = || {
+            draws
+                .iter()
+                .map(|d| (meshes[d.mesh].version, d.model.to_cols_array()))
+        };
         if shadow.key.iter().copied().eq(wanted()) {
             return Ok(());
         }
@@ -426,12 +462,23 @@ impl Gpu {
     }
 
     fn update_target(&mut self, size: (u32, u32), wanted: u32) -> Result<()> {
-        if self.target.as_ref().is_some_and(|t| t.size == size && t.wanted == wanted) {
+        if self
+            .target
+            .as_ref()
+            .is_some_and(|t| t.size == size && t.wanted == wanted)
+        {
             return Ok(());
         }
         let device = &self.device;
         let samples = supported_samples(device, wanted);
-        let color = texture(device, size, COLOR, samples, D3D11_BIND_RENDER_TARGET.0, None)?;
+        let color = texture(
+            device,
+            size,
+            COLOR,
+            samples,
+            D3D11_BIND_RENDER_TARGET.0,
+            None,
+        )?;
         let depth = texture(
             device,
             size,
@@ -471,9 +518,14 @@ impl Gpu {
         let size = size_of_val(&disjoint) as u32;
         // SAFETY: each output has the size that Direct3D documents for its query.
         let asked = unsafe {
-            ctx.GetData(&timer.disjoint, Some((&raw mut disjoint).cast()), size, flags)
-                .and_then(|()| ctx.GetData(&timer.start, Some((&raw mut start).cast()), 8, flags))
-                .and_then(|()| ctx.GetData(&timer.end, Some((&raw mut end).cast()), 8, flags))
+            ctx.GetData(
+                &timer.disjoint,
+                Some((&raw mut disjoint).cast()),
+                size,
+                flags,
+            )
+            .and_then(|()| ctx.GetData(&timer.start, Some((&raw mut start).cast()), 8, flags))
+            .and_then(|()| ctx.GetData(&timer.end, Some((&raw mut end).cast()), 8, flags))
         };
         // Not ready is a success code too, so look at what was written.
         if asked.is_err() || end == 0 || disjoint.Frequency == 0 {
@@ -539,7 +591,10 @@ impl<S: Scene> Painter<S> {
         size: (u32, u32),
     ) -> Result<ID3D11ShaderResourceView> {
         let mut slot = self.gpu.borrow_mut();
-        if slot.as_ref().is_none_or(|g| g.device.as_raw() != device.as_raw()) {
+        if slot
+            .as_ref()
+            .is_none_or(|g| g.device.as_raw() != device.as_raw())
+        {
             *slot = Some(Gpu::new(device)?);
             self.dirty.set(true);
         }
@@ -561,7 +616,11 @@ impl<S: Scene> Painter<S> {
         draws.clear();
         gpu.update_meshes(&self.scene.meshes())?;
         self.scene.draws(&mut draws);
-        let frame = frame_data(&self.scene.frame(aspect, quality.packet_lights), aspect, &quality);
+        let frame = frame_data(
+            &self.scene.frame(aspect, quality.packet_lights),
+            aspect,
+            &quality,
+        );
         gpu.update_target(inner, quality.samples)?;
 
         let next = gpu.next_timer;
@@ -661,6 +720,9 @@ impl<S: Scene> D3d11Painter for Painter<S> {
             }
         }
         let bind = D3D11_BIND_SHADER_RESOURCE.0;
-        source(device, &texture(device, (1, 1), COLOR, 1, bind, Some(&[0; 4]))?)
+        source(
+            device,
+            &texture(device, (1, 1), COLOR, 1, bind, Some(&[0; 4]))?,
+        )
     }
 }

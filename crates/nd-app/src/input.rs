@@ -33,7 +33,11 @@ actions!(
 
 macro_rules! command {
     ($key:literal) => {
-        if cfg!(target_os = "macos") { concat!("cmd-", $key) } else { concat!("ctrl-", $key) }
+        if cfg!(target_os = "macos") {
+            concat!("cmd-", $key)
+        } else {
+            concat!("ctrl-", $key)
+        }
     };
 }
 
@@ -111,7 +115,11 @@ impl TextInput {
 
     /// Byte offsets in the text and in what is drawn differ while it is hidden.
     fn to_shown(&self, offset: usize) -> usize {
-        if self.hidden { self.content[..offset].chars().count() * DOT.len() } else { offset }
+        if self.hidden {
+            self.content[..offset].chars().count() * DOT.len()
+        } else {
+            offset
+        }
     }
 
     fn from_shown(&self, offset: usize) -> usize {
@@ -119,7 +127,10 @@ impl TextInput {
             return offset;
         }
         let count = offset / DOT.len();
-        self.content.char_indices().nth(count).map_or(self.content.len(), |(at, _)| at)
+        self.content
+            .char_indices()
+            .nth(count)
+            .map_or(self.content.len(), |(at, _)| at)
     }
 
     fn left(&mut self, _: &Left, window: &mut Window, cx: &mut Context<Self>) {
@@ -583,7 +594,8 @@ impl Element for TextElement {
             underline: None,
             strikethrough: None,
         };
-        let runs = if let Some(marked_range) = input.marked_range.as_ref().filter(|_| !input.hidden) {
+        let runs = if let Some(marked_range) = input.marked_range.as_ref().filter(|_| !input.hidden)
+        {
             vec![
                 TextRun {
                     len: marked_range.start,
@@ -671,7 +683,9 @@ impl Element for TextElement {
         if let Some(selection) = prepaint.selection.take() {
             window.paint_quad(selection)
         }
-        let Some(line) = prepaint.line.take() else { return };
+        let Some(line) = prepaint.line.take() else {
+            return;
+        };
         line.paint(
             bounds.origin,
             window.line_height(),

@@ -157,9 +157,11 @@ fn hill_mesh(half: f32, height: f32, depth: f32) -> Mesh {
             let (top, next) = (face * n + i, face * n + i + 1);
             let (low, low_next) = (top + n, next + n);
             if front {
-                mesh.indices.extend([top, low, low_next, top, low_next, next]);
+                mesh.indices
+                    .extend([top, low, low_next, top, low_next, next]);
             } else {
-                mesh.indices.extend([top, low_next, low, top, next, low_next]);
+                mesh.indices
+                    .extend([top, low_next, low, top, next, low_next]);
             }
         }
     }
@@ -188,7 +190,13 @@ fn camera(aspect: f32) -> Camera {
     let target = vec3(0.0, 1.16, 0.0);
     let pitch = 0.27_f32;
     let eye = target + distance * vec3(0.0, pitch.sin(), pitch.cos());
-    Camera { eye, target, fov, near: distance - 7.0, far: distance + 8.0 }
+    Camera {
+        eye,
+        target,
+        fov,
+        near: distance - 7.0,
+        far: distance + 8.0,
+    }
 }
 
 fn row(index: usize, count: usize) -> f32 {
@@ -225,7 +233,10 @@ impl Scene for SpectrumScene {
             camera: camera(aspect),
             dark: state.dark,
             lights: [LightSpec::default(); MAX_PACKETS],
-            ground: GroundSpec { half: vec2(6.8, 2.9), things: [Vec4::ZERO; 4] },
+            ground: GroundSpec {
+                half: vec2(6.8, 2.9),
+                things: [Vec4::ZERO; 4],
+            },
             bars: [0.0; 12],
             shadow_center: vec3(0.0, 1.0, 0.0),
             shadow_half: vec2(5.6, 3.1),
@@ -248,7 +259,8 @@ impl Scene for SpectrumScene {
             object.tint.w = 0.0;
             out.push(DrawSpec {
                 mesh: index,
-                model: Mat4::from_translation(place) * Mat4::from_scale(vec3(1.0, state.grown.max(0.01), 1.0)),
+                model: Mat4::from_translation(place)
+                    * Mat4::from_scale(vec3(1.0, state.grown.max(0.01), 1.0)),
                 object,
             });
         }
@@ -266,7 +278,11 @@ pub struct Spectrum {
     scheduled: bool,
 }
 
-const GROW: SpringConfig = SpringConfig { stiffness: 120.0, damping: 20.0, mass: 1.0 };
+const GROW: SpringConfig = SpringConfig {
+    stiffness: 120.0,
+    damping: 20.0,
+    mass: 1.0,
+};
 
 impl Spectrum {
     pub fn new(tier: Tier) -> Self {
@@ -277,7 +293,10 @@ impl Spectrum {
             band: Band::Ghz2,
             state: State::default(),
             tier,
-            spring: SpringState { position: 0.0, velocity: 0.0 },
+            spring: SpringState {
+                position: 0.0,
+                velocity: 0.0,
+            },
             last: None,
             scheduled: false,
         }
@@ -307,10 +326,16 @@ impl Spectrum {
             cx.notify();
         }
         if band != self.band || (self.state.hills.is_empty() && !hills.is_empty()) {
-            self.spring = SpringState { position: 0.0, velocity: 0.0 };
+            self.spring = SpringState {
+                position: 0.0,
+                velocity: 0.0,
+            };
         }
         if cx.reduce_motion() {
-            self.spring = SpringState { position: 1.0, velocity: 0.0 };
+            self.spring = SpringState {
+                position: 1.0,
+                velocity: 0.0,
+            };
         }
         self.band = band;
         self.state.hills = hills;
@@ -349,10 +374,16 @@ impl Spectrum {
     fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.scheduled = false;
         let now = Instant::now();
-        let dt = self.last.map_or(0.008, |last| (now - last).as_secs_f32()).min(0.1);
+        let dt = self
+            .last
+            .map_or(0.008, |last| (now - last).as_secs_f32())
+            .min(0.1);
         self.last = Some(now);
         if GROW.is_settled(self.spring, 1.0, 0.002) {
-            self.spring = SpringState { position: 1.0, velocity: 0.0 };
+            self.spring = SpringState {
+                position: 1.0,
+                velocity: 0.0,
+            };
             self.apply(window, cx);
             return;
         }
@@ -382,7 +413,9 @@ impl Spectrum {
     /// Names above the hills, own network first; one that would cover another is left out.
     pub fn names(&self, width: f32, height: f32) -> Vec<(&Hill, f32, f32)> {
         let count = self.state.hills.len();
-        let mut order: Vec<usize> = (0..count).filter(|i| !self.state.hills[*i].name.is_empty()).collect();
+        let mut order: Vec<usize> = (0..count)
+            .filter(|i| !self.state.hills[*i].name.is_empty())
+            .collect();
         order.sort_by_key(|i| !self.state.hills[*i].own);
         let mut placed: Vec<(&Hill, f32, f32)> = Vec::new();
         for index in order {
@@ -391,11 +424,18 @@ impl Spectrum {
                 let top = height - FLAT_FOOT - (height - FLAT_FOOT - FLAT_HEAD) * hill.signal;
                 ((0.02 + hill.at * 0.96) * width, top)
             } else {
-                let top = vec3((hill.at * 2.0 - 1.0) * HALF, hill.signal * TALLEST, row(index, count));
+                let top = vec3(
+                    (hill.at * 2.0 - 1.0) * HALF,
+                    hill.signal * TALLEST,
+                    row(index, count),
+                );
                 let (x, y) = project(width / height, top);
                 (x * width, y * height)
             };
-            if placed.iter().all(|(_, px, py)| (px - x).abs() > NAME_WIDTH || (py - y).abs() > 21.0) {
+            if placed
+                .iter()
+                .all(|(_, px, py)| (px - x).abs() > NAME_WIDTH || (py - y).abs() > 21.0)
+            {
                 placed.push((hill, x, y));
             }
         }
@@ -408,7 +448,10 @@ fn paint_flat(state: &State, theme: &Theme, bounds: Bounds<Pixels>, window: &mut
     let base = h - FLAT_FOOT;
     let at = |x: f32, y: f32| point(bounds.origin.x + px(x), bounds.origin.y + px(y));
     for share in [0.25, 0.5, 0.75, 1.0] {
-        let line = Bounds::new(at(0.0, base - (base - FLAT_HEAD) * share), gpui::size(px(w), px(1.)));
+        let line = Bounds::new(
+            at(0.0, base - (base - FLAT_HEAD) * share),
+            gpui::size(px(w), px(1.)),
+        );
         window.paint_quad(gpui::fill(line, theme.line));
     }
     for hill in &state.hills {
@@ -432,19 +475,27 @@ fn paint_flat(state: &State, theme: &Theme, bounds: Bounds<Pixels>, window: &mut
             window.paint_path(path, color.opacity(if hill.own { 1.0 } else { 0.7 }));
         }
     }
-    window.paint_quad(gpui::fill(Bounds::new(at(0.0, base), gpui::size(px(w), px(1.))), theme.dim.opacity(0.6)));
+    window.paint_quad(gpui::fill(
+        Bounds::new(at(0.0, base), gpui::size(px(w), px(1.))),
+        theme.dim.opacity(0.6),
+    ));
 }
 
 impl Render for Spectrum {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.is_flat() {
             let (state, theme) = (self.state.clone(), cx.theme());
-            return canvas(|_, _, _| {}, move |area, _, window, _| paint_flat(&state, &theme, area, window))
-                .size_full()
-                .into_any_element();
+            return canvas(
+                |_, _, _| {},
+                move |area, _, window, _| paint_flat(&state, &theme, area, window),
+            )
+            .size_full()
+            .into_any_element();
         }
         #[cfg(windows)]
-        return gpui::surface(gpui::D3d11Surface::new(self.painter.clone())).size_full().into_any_element();
+        return gpui::surface(gpui::D3d11Surface::new(self.painter.clone()))
+            .size_full()
+            .into_any_element();
         #[cfg(not(windows))]
         div().into_any_element()
     }
@@ -494,7 +545,10 @@ mod tests {
         ] {
             for channel in channels {
                 let hill = &hills(&[network(band, channel, 50, false)], band)[0];
-                assert!(hill.at - hill.reach >= -0.001 && hill.at + hill.reach <= 1.001, "{band:?} {channel}");
+                assert!(
+                    hill.at - hill.reach >= -0.001 && hill.at + hill.reach <= 1.001,
+                    "{band:?} {channel}"
+                );
             }
         }
     }

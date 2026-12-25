@@ -50,25 +50,44 @@ impl Fake {
             Self::Speed(_) | Self::Drops(_) | Self::Wifi(_) => return None,
         };
         let gateway = (verdict != Verdict::NoNetwork).then_some([192, 168, 1, 1].into());
-        let online = matches!(verdict, Verdict::DnsDown | Verdict::UnstableBeyondRouter | Verdict::Good);
+        let online = matches!(
+            verdict,
+            Verdict::DnsDown | Verdict::UnstableBeyondRouter | Verdict::Good
+        );
         Some(QuickCheck {
             at: now(),
             gateway,
-            router_ms: gateway.filter(|_| verdict != Verdict::RouterSilent).map(|_| 1.0),
-            internet_ms: online.then_some(if verdict == Verdict::UnstableBeyondRouter { 86.0 } else { 14.0 }),
+            router_ms: gateway
+                .filter(|_| verdict != Verdict::RouterSilent)
+                .map(|_| 1.0),
+            internet_ms: online.then_some(if verdict == Verdict::UnstableBeyondRouter {
+                86.0
+            } else {
+                14.0
+            }),
             online,
             verdict,
         })
     }
 
     pub fn plan(&self) -> Option<RepairPlan> {
-        let Self::Verdict(verdict) = self else { return None };
+        let Self::Verdict(verdict) = self else {
+            return None;
+        };
         let (broken, state, action) = match verdict {
             Verdict::NoNetwork => (0, LinkState::NotConnected, RepairAction::ConnectNetwork),
-            Verdict::RouterSilent => (1, LinkState::Silent, RepairAction::Tool(ToolId::RestartAdapter)),
+            Verdict::RouterSilent => (
+                1,
+                LinkState::Silent,
+                RepairAction::Tool(ToolId::RestartAdapter),
+            ),
             Verdict::NoInternet => (2, LinkState::NoInternet, RepairAction::OpenRouter),
             Verdict::LoginPage => (2, LinkState::LoginPage, RepairAction::OpenBrowser),
-            _ => (3, LinkState::NamesFail, RepairAction::Tool(ToolId::PublicDns)),
+            _ => (
+                3,
+                LinkState::NamesFail,
+                RepairAction::Tool(ToolId::PublicDns),
+            ),
         };
         let links = [Link::Adapter, Link::Router, Link::Internet, Link::Dns];
         let checks = links
@@ -83,16 +102,26 @@ impl Fake {
                 },
             })
             .collect();
-        Some(RepairPlan { checks, verdict: *verdict, action: Some(action) })
+        Some(RepairPlan {
+            checks,
+            verdict: *verdict,
+            action: Some(action),
+        })
     }
 
     pub fn wifi(&self) -> Option<Wifi> {
-        if let Self::Wifi(why) = self { Some(Wifi::Unavailable(*why)) } else { None }
+        if let Self::Wifi(why) = self {
+            Some(Wifi::Unavailable(*why))
+        } else {
+            None
+        }
     }
 
     pub fn touches_speed(&self) -> bool {
         match self {
-            Self::Verdict(verdict) => self.quick().is_some_and(|q| !q.online) && *verdict != Verdict::Good,
+            Self::Verdict(verdict) => {
+                self.quick().is_some_and(|q| !q.online) && *verdict != Verdict::Good
+            }
             Self::Speed(_) | Self::Drops(_) => true,
             Self::Wifi(_) => false,
         }

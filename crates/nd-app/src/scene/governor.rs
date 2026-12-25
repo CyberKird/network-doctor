@@ -113,7 +113,11 @@ impl Machine {
 
     fn first_guess(&self) -> Tier {
         const DISCRETE: u64 = 1536 << 20;
-        let guess = if self.dedicated_memory >= DISCRETE { Tier::High } else { Tier::Medium };
+        let guess = if self.dedicated_memory >= DISCRETE {
+            Tier::High
+        } else {
+            Tier::Medium
+        };
         guess.min(self.ceiling())
     }
 }
@@ -148,10 +152,13 @@ pub struct Governor {
 
 impl Governor {
     pub fn new(preference: Preference, machine: Machine, remembered: Option<Tier>) -> Self {
-        let tier = remembered.unwrap_or(Tier::High).min(machine.first_guess()).max(
-            // A flat view that was remembered gets one new chance per start.
-            Tier::Low.min(machine.ceiling()),
-        );
+        let tier = remembered
+            .unwrap_or(Tier::High)
+            .min(machine.first_guess())
+            .max(
+                // A flat view that was remembered gets one new chance per start.
+                Tier::Low.min(machine.ceiling()),
+            );
         let mut this = Self {
             preference,
             machine,
@@ -206,8 +213,16 @@ impl Governor {
         // Without a graphics chip every frame of the window is work for the processor, and an even
         // 30 looks better than an uneven 60.
         let drawn_by_cpu = self.machine.software_gpu && self.tier == Tier::Flat;
-        let wanted = if drawn_by_cpu { 30.0 } else { self.tier.quality().min_fps };
-        if wanted.is_finite() { ((fps / wanted) as u32).max(1) } else { 1 }
+        let wanted = if drawn_by_cpu {
+            30.0
+        } else {
+            self.tier.quality().min_fps
+        };
+        if wanted.is_finite() {
+            ((fps / wanted) as u32).max(1)
+        } else {
+            1
+        }
     }
 
     /// Returns the new tier when it changed.
@@ -226,7 +241,11 @@ impl Governor {
         }
         let refresh = sample.refresh.max(1.0);
         let share = percentile(&self.samples, 0.9, |s| s.cost) / refresh;
-        let late = self.samples.iter().filter(|s| s.interval > s.refresh * 1.6).count() as f32
+        let late = self
+            .samples
+            .iter()
+            .filter(|s| s.interval > s.refresh * 1.6)
+            .count() as f32
             / self.samples.len() as f32;
         self.samples.clear();
 
@@ -240,7 +259,10 @@ impl Governor {
             self.restart_window();
             return Some(self.tier);
         }
-        let next = self.tier.higher().filter(|&next| next <= self.machine.ceiling())?;
+        let next = self
+            .tier
+            .higher()
+            .filter(|&next| next <= self.machine.ceiling())?;
         let expected = share * next.quality().work / self.tier.quality().work;
         if self.steady >= self.hold && late < 0.05 && expected < COMFORTABLE {
             self.tier = next;
@@ -268,9 +290,16 @@ fn percentile(samples: &[Sample], at: f32, value: impl Fn(&Sample) -> f32) -> f3
 mod tests {
     use super::*;
 
-    const GAMING: Machine =
-        Machine { software_gpu: false, remote_session: false, dedicated_memory: 8 << 30, saving_power: false };
-    const LAPTOP: Machine = Machine { dedicated_memory: 128 << 20, ..GAMING };
+    const GAMING: Machine = Machine {
+        software_gpu: false,
+        remote_session: false,
+        dedicated_memory: 8 << 30,
+        saving_power: false,
+    };
+    const LAPTOP: Machine = Machine {
+        dedicated_memory: 128 << 20,
+        ..GAMING
+    };
 
     /// Runs `seconds` of frames on a machine where `High` costs `full` ms.
     fn run(governor: &mut Governor, seconds: f32, refresh: f32, full: f32) -> Vec<Tier> {
@@ -278,9 +307,17 @@ mod tests {
         let mut time = 0.0;
         while time < seconds {
             let cost = full * governor.tier().quality().work;
-            let interval = if cost > refresh { refresh * 2.0 } else { refresh };
+            let interval = if cost > refresh {
+                refresh * 2.0
+            } else {
+                refresh
+            };
             time += interval / 1000.0;
-            changes.extend(governor.record(Sample { interval, refresh, cost }));
+            changes.extend(governor.record(Sample {
+                interval,
+                refresh,
+                cost,
+            }));
         }
         changes
     }
@@ -305,7 +342,10 @@ mod tests {
     #[test]
     fn a_slow_gpu_ends_flat_within_seconds_and_stays_there() {
         let mut governor = Governor::new(Preference::Auto, LAPTOP, None);
-        assert_eq!(run(&mut governor, 6.0, 16.7, 120.0), [Tier::Low, Tier::Flat]);
+        assert_eq!(
+            run(&mut governor, 6.0, 16.7, 120.0),
+            [Tier::Low, Tier::Flat]
+        );
         assert!(run(&mut governor, 600.0, 16.7, 120.0).is_empty());
     }
 
@@ -324,8 +364,16 @@ mod tests {
         let mut climbs = 0;
         // Cheap in the middle, far too expensive on top.
         for _ in 0..120_000 {
-            let cost = if governor.tier() == Tier::High { 14.0 } else { 0.5 };
-            let sample = Sample { interval: 16.7, refresh: 16.7, cost };
+            let cost = if governor.tier() == Tier::High {
+                14.0
+            } else {
+                0.5
+            };
+            let sample = Sample {
+                interval: 16.7,
+                refresh: 16.7,
+                cost,
+            };
             climbs += u32::from(governor.record(sample) == Some(Tier::High));
         }
         assert!(climbs <= 12, "climbed {climbs} times in 33 minutes");
@@ -336,15 +384,28 @@ mod tests {
         let mut governor = Governor::new(Preference::Auto, GAMING, None);
         for frame in 0..4000 {
             let interval = if frame % 3 == 0 { 21.0 } else { 6.9 };
-            assert_eq!(governor.record(Sample { interval, refresh: 6.9, cost: 0.4 }), None);
+            assert_eq!(
+                governor.record(Sample {
+                    interval,
+                    refresh: 6.9,
+                    cost: 0.4
+                }),
+                None
+            );
         }
     }
 
     #[test]
     fn software_and_remote_sessions_are_flat_unless_asked_otherwise() {
         for machine in [
-            Machine { software_gpu: true, ..GAMING },
-            Machine { remote_session: true, ..GAMING },
+            Machine {
+                software_gpu: true,
+                ..GAMING
+            },
+            Machine {
+                remote_session: true,
+                ..GAMING
+            },
         ] {
             let mut governor = Governor::new(Preference::Auto, machine, Some(Tier::High));
             assert_eq!(governor.tier(), Tier::Flat);
@@ -368,8 +429,18 @@ mod tests {
         assert_eq!(governor.divisor(1000.0 / 60.0), 1);
         assert_eq!(governor.divisor(1000.0 / 144.0), 2);
         assert_eq!(governor.divisor(1000.0 / 240.0), 4);
-        assert_eq!(Governor::new(Preference::High, GAMING, None).divisor(4.17), 1);
-        let software = Governor::new(Preference::Auto, Machine { software_gpu: true, ..GAMING }, None);
+        assert_eq!(
+            Governor::new(Preference::High, GAMING, None).divisor(4.17),
+            1
+        );
+        let software = Governor::new(
+            Preference::Auto,
+            Machine {
+                software_gpu: true,
+                ..GAMING
+            },
+            None,
+        );
         assert_eq!(software.divisor(1000.0 / 60.0), 2);
     }
 }

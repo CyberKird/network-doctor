@@ -114,11 +114,27 @@ const LID: f32 = -0.33;
 
 fn computer() -> Vec<Part> {
     let mut parts = vec![
-        (block(vec3(1.78, 0.075, 1.2), 0.1, 0.026, 0.0), at(0.0, 0.028, 0.0), m::SHELL),
+        (
+            block(vec3(1.78, 0.075, 1.2), 0.1, 0.026, 0.0),
+            at(0.0, 0.028, 0.0),
+            m::SHELL,
+        ),
         // The well the keys sit in, a hair above the deck.
-        (block(vec3(1.5, 0.008, 0.5), 0.03, 0.003, 0.0), at(0.0, 0.0985, -0.17), m::INLAY),
-        (block(vec3(0.54, 0.008, 0.33), 0.03, 0.003, 0.0), at(0.0, 0.0985, 0.35), m::SOFT),
-        (block(vec3(1.3, 0.05, 0.05), 0.02, 0.018, 0.0), at(0.0, 0.082, -0.588), m::GRAPHITE),
+        (
+            block(vec3(1.5, 0.008, 0.5), 0.03, 0.003, 0.0),
+            at(0.0, 0.0985, -0.17),
+            m::INLAY,
+        ),
+        (
+            block(vec3(0.54, 0.008, 0.33), 0.03, 0.003, 0.0),
+            at(0.0, 0.0985, 0.35),
+            m::SOFT,
+        ),
+        (
+            block(vec3(1.3, 0.05, 0.05), 0.02, 0.018, 0.0),
+            at(0.0, 0.082, -0.588),
+            m::GRAPHITE,
+        ),
     ];
     for x in [-0.74, 0.74] {
         for z in [-0.48, 0.48] {
@@ -130,7 +146,13 @@ fn computer() -> Vec<Part> {
         let z = -0.375 + row as f32 * 0.1;
         let y = 0.1035;
         if row == 4 {
-            for (x, w) in [(-0.65, 0.14), (-0.48, 0.14), (0.0, 0.76), (0.48, 0.14), (0.65, 0.14)] {
+            for (x, w) in [
+                (-0.65, 0.14),
+                (-0.48, 0.14),
+                (0.0, 0.76),
+                (0.48, 0.14),
+                (0.65, 0.14),
+            ] {
                 parts.push((key(w), at(x, y, z), m::KEY));
             }
         } else {
@@ -140,23 +162,60 @@ fn computer() -> Vec<Part> {
         }
     }
     let lid = turned(0.0, 0.115, -0.6, LID, 0.0, 0.0);
-    parts.push((block(vec3(1.78, 1.14, 0.05), 0.02, 0.018, 0.0), lid, m::SHELL));
-    let face = lid * Mat4::from_rotation_translation(Quat::from_rotation_x(PI / 2.0), vec3(0.0, 0.585, 0.022));
-    parts.push((block(vec3(1.68, 0.012, 1.02), 0.04, 0.004, 0.0), face, m::GRAPHITE));
-    parts.push((block(vec3(1.6, 0.012, 0.93), 0.025, 0.003, 0.0), face * at(0.0, 0.004, 0.0), m::SCREEN));
+    parts.push((
+        block(vec3(1.78, 1.14, 0.05), 0.02, 0.018, 0.0),
+        lid,
+        m::SHELL,
+    ));
+    let face = lid
+        * Mat4::from_rotation_translation(Quat::from_rotation_x(PI / 2.0), vec3(0.0, 0.585, 0.022));
+    parts.push((
+        block(vec3(1.68, 0.012, 1.02), 0.04, 0.004, 0.0),
+        face,
+        m::GRAPHITE,
+    ));
+    parts.push((
+        block(vec3(1.6, 0.012, 0.93), 0.025, 0.003, 0.0),
+        face * at(0.0, 0.004, 0.0),
+        m::SCREEN,
+    ));
     // The network port, on the right.
-    parts.push((block(vec3(0.02, 0.05, 0.13), 0.0, 0.004, 0.0), at(0.884, 0.04, -0.18), m::INLAY));
+    parts.push((
+        block(vec3(0.02, 0.05, 0.13), 0.0, 0.004, 0.0),
+        at(0.884, 0.04, -0.18),
+        m::INLAY,
+    ));
     parts
 }
 
 fn router() -> Vec<Part> {
     let mut parts = vec![
-        (block(vec3(1.62, 0.15, 1.02), 0.2, 0.045, 0.05), at(0.0, 0.05, 0.0), m::GRAPHITE),
+        (
+            block(vec3(1.62, 0.15, 1.02), 0.2, 0.045, 0.05),
+            at(0.0, 0.05, 0.0),
+            m::GRAPHITE,
+        ),
         // The upper shell floats over a shadow gap.
-        (block(vec3(1.4, 0.05, 0.86), 0.14, 0.01, 0.0), at(0.0, 0.185, 0.0), m::INLAY),
-        (block(vec3(1.6, 0.085, 1.0), 0.2, 0.04, 0.02), at(0.0, 0.222, 0.0), m::SHELL),
-        (block(vec3(0.02, 0.09, 0.17), 0.0, 0.004, 0.0), at(-0.796, 0.075, 0.0), m::INLAY),
-        (block(vec3(0.02, 0.09, 0.17), 0.0, 0.004, 0.0), at(0.796, 0.075, 0.0), m::INLAY),
+        (
+            block(vec3(1.4, 0.05, 0.86), 0.14, 0.01, 0.0),
+            at(0.0, 0.185, 0.0),
+            m::INLAY,
+        ),
+        (
+            block(vec3(1.6, 0.085, 1.0), 0.2, 0.04, 0.02),
+            at(0.0, 0.222, 0.0),
+            m::SHELL,
+        ),
+        (
+            block(vec3(0.02, 0.09, 0.17), 0.0, 0.004, 0.0),
+            at(-0.796, 0.075, 0.0),
+            m::INLAY,
+        ),
+        (
+            block(vec3(0.02, 0.09, 0.17), 0.0, 0.004, 0.0),
+            at(0.796, 0.075, 0.0),
+            m::INLAY,
+        ),
     ];
     for x in [-0.6, 0.6] {
         for z in [-0.34, 0.34] {
@@ -165,17 +224,36 @@ fn router() -> Vec<Part> {
     }
     for i in 0..13 {
         let x = -0.42 + i as f32 * 0.07;
-        parts.push((block(vec3(0.026, 0.01, 0.44), 0.012, 0.003, 0.0), at(x, 0.302, -0.1), m::INLAY));
+        parts.push((
+            block(vec3(0.026, 0.01, 0.44), 0.012, 0.003, 0.0),
+            at(x, 0.302, -0.1),
+            m::INLAY,
+        ));
     }
     for i in 0..4 {
-        let place = turned(-0.18 + i as f32 * 0.12, 0.128, 0.497, PI / 2.0 - 0.04, 0.0, 0.0);
-        parts.push((block(vec3(0.055, 0.012, 0.022), 0.01, 0.004, 0.0), place, m::LED));
+        let place = turned(
+            -0.18 + i as f32 * 0.12,
+            0.128,
+            0.497,
+            PI / 2.0 - 0.04,
+            0.0,
+            0.0,
+        );
+        parts.push((
+            block(vec3(0.055, 0.012, 0.022), 0.01, 0.004, 0.0),
+            place,
+            m::LED,
+        ));
     }
     for (x, lean) in [(-0.62, 0.2), (-0.21, 0.065), (0.21, -0.065), (0.62, -0.2)] {
         let hinge = turned(x, 0.215, -0.5, 0.0, 0.0, 0.0);
         parts.push((cylinder(0.058, 0.13, 0.014, 20), hinge, m::GRAPHITE));
         let paddle = turned(x, 0.33, -0.5, -0.1, 0.0, lean);
-        parts.push((block(vec3(0.125, 0.98, 0.05), 0.024, 0.018, 0.22), paddle, m::GRAPHITE));
+        parts.push((
+            block(vec3(0.125, 0.98, 0.05), 0.024, 0.018, 0.22),
+            paddle,
+            m::GRAPHITE,
+        ));
     }
     parts
 }
@@ -183,24 +261,68 @@ fn router() -> Vec<Part> {
 /// The cabinet at the corner of the street: where the line of the house meets the provider.
 fn provider() -> Vec<Part> {
     let mut parts = vec![
-        (block(vec3(1.2, 0.13, 0.74), 0.03, 0.016, 0.0), at(0.0, 0.0, 0.0), m::CONCRETE),
-        (block(vec3(1.1, 1.36, 0.64), 0.035, 0.018, 0.0), at(0.0, 0.126, 0.0), m::SHELL),
-        (block(vec3(1.2, 0.09, 0.76), 0.04, 0.03, 0.12), at(0.0, 1.482, 0.0), m::GRAPHITE),
-        (block(vec3(0.02, 0.09, 0.17), 0.0, 0.004, 0.0), at(-0.546, 0.2, 0.0), m::INLAY),
-        (block(vec3(0.02, 0.09, 0.17), 0.0, 0.004, 0.0), at(0.546, 0.2, 0.0), m::INLAY),
+        (
+            block(vec3(1.2, 0.13, 0.74), 0.03, 0.016, 0.0),
+            at(0.0, 0.0, 0.0),
+            m::CONCRETE,
+        ),
+        (
+            block(vec3(1.1, 1.36, 0.64), 0.035, 0.018, 0.0),
+            at(0.0, 0.126, 0.0),
+            m::SHELL,
+        ),
+        (
+            block(vec3(1.2, 0.09, 0.76), 0.04, 0.03, 0.12),
+            at(0.0, 1.482, 0.0),
+            m::GRAPHITE,
+        ),
+        (
+            block(vec3(0.02, 0.09, 0.17), 0.0, 0.004, 0.0),
+            at(-0.546, 0.2, 0.0),
+            m::INLAY,
+        ),
+        (
+            block(vec3(0.02, 0.09, 0.17), 0.0, 0.004, 0.0),
+            at(0.546, 0.2, 0.0),
+            m::INLAY,
+        ),
         // The gap between the doors.
-        (block(vec3(0.014, 1.2, 0.012), 0.0, 0.002, 0.0), at(0.0, 0.2, 0.333), m::INLAY),
-        (block(vec3(0.034, 0.22, 0.045), 0.012, 0.01, 0.0), at(-0.075, 0.72, 0.352), m::METAL),
-        (block(vec3(0.13, 0.034, 0.01), 0.01, 0.003, 0.0), at(0.27, 1.36, 0.34), m::LAMP),
+        (
+            block(vec3(0.014, 1.2, 0.012), 0.0, 0.002, 0.0),
+            at(0.0, 0.2, 0.333),
+            m::INLAY,
+        ),
+        (
+            block(vec3(0.034, 0.22, 0.045), 0.012, 0.01, 0.0),
+            at(-0.075, 0.72, 0.352),
+            m::METAL,
+        ),
+        (
+            block(vec3(0.13, 0.034, 0.01), 0.01, 0.003, 0.0),
+            at(0.27, 1.36, 0.34),
+            m::LAMP,
+        ),
     ];
     for (side, x) in [(-1.0_f32, -0.272_f32), (1.0, 0.272)] {
-        parts.push((block(vec3(0.5, 1.2, 0.02), 0.014, 0.008, 0.0), at(x, 0.2, 0.322), m::SOFT));
+        parts.push((
+            block(vec3(0.5, 1.2, 0.02), 0.014, 0.008, 0.0),
+            at(x, 0.2, 0.322),
+            m::SOFT,
+        ));
         for slat in 0..6 {
             let place = turned(x, 0.27 + slat as f32 * 0.05, 0.334, 0.5, 0.0, 0.0);
-            parts.push((block(vec3(0.34, 0.012, 0.03), 0.005, 0.004, 0.0), place, m::GRAPHITE));
+            parts.push((
+                block(vec3(0.34, 0.012, 0.03), 0.005, 0.004, 0.0),
+                place,
+                m::GRAPHITE,
+            ));
         }
         for y in [0.36, 1.18] {
-            parts.push((cylinder(0.018, 0.09, 0.005, 12), at(side * 0.545, y, 0.325), m::METAL));
+            parts.push((
+                cylinder(0.018, 0.09, 0.005, 12),
+                at(side * 0.545, y, 0.325),
+                m::METAL,
+            ));
         }
     }
     parts
@@ -212,9 +334,20 @@ const AXIS_TILT: f32 = -0.41;
 
 fn stand() -> Vec<Part> {
     let foot = [
-        (0.0, 0.0), (0.43, 0.0), (0.43, 0.0), (0.455, 0.012), (0.465, 0.034), (0.455, 0.056),
-        (0.43, 0.07), (0.34, 0.08), (0.2, 0.094), (0.1, 0.125), (0.062, 0.18), (0.052, 0.24),
-        (0.052, 0.26), (0.0, 0.26),
+        (0.0, 0.0),
+        (0.43, 0.0),
+        (0.43, 0.0),
+        (0.455, 0.012),
+        (0.465, 0.034),
+        (0.455, 0.056),
+        (0.43, 0.07),
+        (0.34, 0.08),
+        (0.2, 0.094),
+        (0.1, 0.125),
+        (0.062, 0.18),
+        (0.052, 0.24),
+        (0.052, 0.26),
+        (0.0, 0.26),
     ];
     let mut parts = vec![(lathe(&foot, 56), Mat4::IDENTITY, m::GRAPHITE)];
     // The meridian: an arc behind the axis that carries the globe at both poles.
@@ -231,7 +364,11 @@ fn stand() -> Vec<Part> {
         let pin = axis * at(0.0, end * (GLOBE_RADIUS + 0.045) - 0.05, 0.0);
         parts.push((cylinder(0.034, 0.1, 0.01, 18), pin, m::METAL));
     }
-    parts.push((block(vec3(0.02, 0.09, 0.17), 0.0, 0.004, 0.0), at(-0.462, 0.0, 0.0), m::INLAY));
+    parts.push((
+        block(vec3(0.02, 0.09, 0.17), 0.0, 0.004, 0.0),
+        at(-0.462, 0.0, 0.0),
+        m::INLAY,
+    ));
     parts
 }
 
@@ -268,7 +405,9 @@ fn link(index: usize, unplugged: f32) -> Link {
     let down = ((unplugged - 0.35) / 0.65).clamp(0.0, 1.0);
     let down = down * down * (3.0 - 2.0 * down);
     let lying = vec3(socket.x - 0.5, 0.042, 0.2);
-    let end = socket.lerp(vec3(socket.x - 0.34, socket.y, 0.0), out).lerp(lying, down);
+    let end = socket
+        .lerp(vec3(socket.x - 0.34, socket.y, 0.0), out)
+        .lerp(lying, down);
     let turn = -0.42 * down;
     let plug = Mat4::from_rotation_translation(Quat::from_rotation_y(turn), end);
     let near = Mat4::from_translation(start) * Mat4::from_rotation_y(PI);
@@ -303,9 +442,21 @@ fn wireless_point(t: f32) -> Vec3 {
 fn plug_mesh() -> Mesh {
     let mut mesh = Mesh::default();
     let lying = Mat4::from_rotation_z(-PI / 2.0);
-    mesh.add(&block(vec3(0.07, 0.12, 0.1), 0.012, 0.008, 0.0), lying * at(0.0, -0.075, 0.0), m::PLUG);
-    mesh.add(&block(vec3(0.02, 0.075, 0.04), 0.006, 0.005, 0.0), lying * at(-0.04, -0.06, 0.0), m::PLUG);
-    mesh.add(&cylinder(0.05, 0.11, 0.014, 18), lying * at(0.0, -0.18, 0.0), m::RUBBER);
+    mesh.add(
+        &block(vec3(0.07, 0.12, 0.1), 0.012, 0.008, 0.0),
+        lying * at(0.0, -0.075, 0.0),
+        m::PLUG,
+    );
+    mesh.add(
+        &block(vec3(0.02, 0.075, 0.04), 0.006, 0.005, 0.0),
+        lying * at(-0.04, -0.06, 0.0),
+        m::PLUG,
+    );
+    mesh.add(
+        &cylinder(0.05, 0.11, 0.014, 18),
+        lying * at(0.0, -0.18, 0.0),
+        m::RUBBER,
+    );
     mesh
 }
 
@@ -320,15 +471,25 @@ fn link_mesh(index: usize, kind: LinkKind, unplugged: f32) -> Mesh {
             let size = (0.75 + 0.45 * (1.0 - (2.0 * t - 1.0).abs())) * (1.0 - gone);
             if size > 0.02 {
                 let first = mesh.vertices.len();
-                let place = Mat4::from_scale_rotation_translation(Vec3::splat(size), Quat::IDENTITY, wireless_point(t));
+                let place = Mat4::from_scale_rotation_translation(
+                    Vec3::splat(size),
+                    Quat::IDENTITY,
+                    wireless_point(t),
+                );
                 mesh.add(&bead, place, m::BEAD);
-                mesh.vertices[first..].iter_mut().for_each(|v| v.uv = [t, 0.0]);
+                mesh.vertices[first..]
+                    .iter_mut()
+                    .for_each(|v| v.uv = [t, 0.0]);
             }
         }
         return mesh;
     }
     let link = link(index, unplugged);
-    mesh.add(&tube(&link.path, CABLE_RADIUS, 14), Mat4::IDENTITY, m::CABLE);
+    mesh.add(
+        &tube(&link.path, CABLE_RADIUS, 14),
+        Mat4::IDENTITY,
+        m::CABLE,
+    );
     let plug = plug_mesh();
     mesh.append(&plug, link.near);
     mesh.append(&plug, link.plug);
@@ -370,8 +531,20 @@ fn camera(aspect: f32, yaw: f32, pitch: f32) -> Camera {
     let distance = (HALF_WIDTH / (half_tan * aspect)).max(HALF_HEIGHT / half_tan);
     let target = vec3(0.0, 0.56, 0.0);
     let (yaw, pitch) = (0.0 + yaw, 0.36 + pitch);
-    let eye = target + distance * vec3(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
-    Camera { eye, target, fov, near: distance - 8.0, far: distance + 9.0 }
+    let eye = target
+        + distance
+            * vec3(
+                yaw.sin() * pitch.cos(),
+                pitch.sin(),
+                yaw.cos() * pitch.cos(),
+            );
+    Camera {
+        eye,
+        target,
+        fov,
+        near: distance - 8.0,
+        far: distance + 9.0,
+    }
 }
 
 /// Where a point of the table lands in the view, both 0 to 1 from the top left.
@@ -408,7 +581,11 @@ impl Scene for MapScene {
             let mut meshes = self.meshes.borrow_mut();
             for index in 0..3 {
                 if had[index] != wanted.0[index] || (index == 0 && kind != wanted.1) {
-                    meshes[LINKS + index].replace(link_mesh(index, wanted.1, state.unplugged[index]));
+                    meshes[LINKS + index].replace(link_mesh(
+                        index,
+                        wanted.1,
+                        state.unplugged[index],
+                    ));
                 }
             }
             self.links.set(wanted);
@@ -427,7 +604,8 @@ impl Scene for MapScene {
             // The break has its own light, so the eye finds it first.
             if let Some((index, light)) = loose.zip(free.next()) {
                 *light = LightSpec {
-                    place: packet_place(state.first_link, &paths, index as f32 + 0.98) + Vec3::Y * 0.12,
+                    place: packet_place(state.first_link, &paths, index as f32 + 0.98)
+                        + Vec3::Y * 0.12,
                     color: state.color(Health::Bad) * state.unplugged[index] * 1.5,
                 };
             }
@@ -463,7 +641,10 @@ impl Scene for MapScene {
             out.push(DrawSpec {
                 mesh: index,
                 model: at(*x, 0.0, 0.0),
-                object: ObjectSpec::tinted(state.color(state.health[index]), state.health[index] != Health::Unknown),
+                object: ObjectSpec::tinted(
+                    state.color(state.health[index]),
+                    state.health[index] != Health::Unknown,
+                ),
             });
         }
         let ball = Mat4::from_translation(vec3(PLACES[INTERNET], 0.0, 0.0) + GLOBE_CENTER)
@@ -472,11 +653,17 @@ impl Scene for MapScene {
         out.push(DrawSpec {
             mesh: GLOBE,
             model: ball,
-            object: ObjectSpec::tinted(state.accent, state.health[INTERNET] == Health::Good || state.health[INTERNET] == Health::Poor),
+            object: ObjectSpec::tinted(
+                state.accent,
+                state.health[INTERNET] == Health::Good || state.health[INTERNET] == Health::Poor,
+            ),
         });
         for index in 0..3 {
             let mut object = ObjectSpec::tinted(Vec3::ONE, true);
-            let near = state.packets.iter().filter(|p| p.at > index as f32 - 0.2 && p.at < index as f32 + 1.2);
+            let near = state
+                .packets
+                .iter()
+                .filter(|p| p.at > index as f32 - 0.2 && p.at < index as f32 + 1.2);
             for (slot, packet) in object.packets.iter_mut().zip(near) {
                 let color = state.color(packet.health);
                 *slot = PacketSpec {
@@ -486,7 +673,11 @@ impl Scene for MapScene {
                     color,
                 };
             }
-            out.push(DrawSpec { mesh: LINKS + index, model: Mat4::IDENTITY, object });
+            out.push(DrawSpec {
+                mesh: LINKS + index,
+                model: Mat4::IDENTITY,
+                object,
+            });
         }
     }
 }
@@ -498,10 +689,16 @@ mod tests {
 
     #[test]
     fn no_faces_flicker_against_each_other() {
-        for (name, parts) in
-            [("computer", computer()), ("router", router()), ("provider", provider()), ("stand", stand())]
-        {
-            let placed: Vec<Mesh> = parts.iter().map(|part| merge(std::slice::from_ref(part))).collect();
+        for (name, parts) in [
+            ("computer", computer()),
+            ("router", router()),
+            ("provider", provider()),
+            ("stand", stand()),
+        ] {
+            let placed: Vec<Mesh> = parts
+                .iter()
+                .map(|part| merge(std::slice::from_ref(part)))
+                .collect();
             assert_eq!(coplanar_overlaps(&placed), [], "{name}");
         }
     }
@@ -509,13 +706,21 @@ mod tests {
     #[test]
     fn nothing_sinks_into_the_table() {
         for parts in [computer(), router(), provider(), stand()] {
-            let lowest = merge(&parts).vertices.iter().map(|v| v.pos[1]).fold(f32::MAX, f32::min);
+            let lowest = merge(&parts)
+                .vertices
+                .iter()
+                .map(|v| v.pos[1])
+                .fold(f32::MAX, f32::min);
             assert!(lowest > -1e-4, "{lowest}");
         }
         for index in 0..3 {
             for step in 0..=10 {
                 let mesh = link_mesh(index, LinkKind::Cable, step as f32 / 10.0);
-                let lowest = mesh.vertices.iter().map(|v| v.pos[1]).fold(f32::MAX, f32::min);
+                let lowest = mesh
+                    .vertices
+                    .iter()
+                    .map(|v| v.pos[1])
+                    .fold(f32::MAX, f32::min);
                 assert!(lowest > -0.012, "link {index} at {step}: {lowest}");
             }
         }
@@ -524,9 +729,18 @@ mod tests {
     #[test]
     fn all_things_stay_in_view_on_every_shape() {
         for aspect in [1.6, 2.2, 2.9, 4.0, 6.0] {
-            for (x, y) in [(-5.3, 0.0), (5.0, 1.7), (1.35, 1.6), (-4.35, 1.3), (0.0, 0.0)] {
+            for (x, y) in [
+                (-5.3, 0.0),
+                (5.0, 1.7),
+                (1.35, 1.6),
+                (-4.35, 1.3),
+                (0.0, 0.0),
+            ] {
                 let (u, v) = project(aspect, vec3(x, y, 0.0));
-                assert!((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v), "{aspect}: {x},{y} at {u},{v}");
+                assert!(
+                    (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v),
+                    "{aspect}: {x},{y} at {u},{v}"
+                );
             }
         }
     }

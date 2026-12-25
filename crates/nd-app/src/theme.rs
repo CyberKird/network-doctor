@@ -89,9 +89,17 @@ impl Theme {
     /// The colors the 3D uses for lights, in linear space.
     pub fn scene_colors(&self) -> [Vec3; 3] {
         if self.dark {
-            [vec3(0.17, 0.66, 0.44), vec3(0.88, 0.52, 0.10), vec3(0.88, 0.15, 0.11)]
+            [
+                vec3(0.17, 0.66, 0.44),
+                vec3(0.88, 0.52, 0.10),
+                vec3(0.88, 0.15, 0.11),
+            ]
         } else {
-            [vec3(0.10, 0.50, 0.33), vec3(0.80, 0.42, 0.05), vec3(0.74, 0.09, 0.07)]
+            [
+                vec3(0.10, 0.50, 0.33),
+                vec3(0.80, 0.42, 0.05),
+                vec3(0.74, 0.09, 0.07),
+            ]
         }
     }
 }
@@ -137,7 +145,13 @@ mod tests {
 
     fn luminance(color: Hsla) -> f32 {
         let c = color.to_rgb();
-        let l = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        let l = |v: f32| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
         0.2126 * l(c.r) + 0.7152 * l(c.g) + 0.0722 * l(c.b)
     }
 
@@ -149,10 +163,19 @@ mod tests {
     #[test]
     fn all_text_is_readable() {
         for t in [Theme::light(), Theme::dark()] {
-            for (name, text) in
-                [("text", t.text), ("dim", t.dim), ("good", t.good), ("warn", t.warn), ("bad", t.bad)]
-            {
-                for (on, back) in [("bg", t.bg), ("side", t.side), ("panel", t.panel), ("sunken", t.sunken)] {
+            for (name, text) in [
+                ("text", t.text),
+                ("dim", t.dim),
+                ("good", t.good),
+                ("warn", t.warn),
+                ("bad", t.bad),
+            ] {
+                for (on, back) in [
+                    ("bg", t.bg),
+                    ("side", t.side),
+                    ("panel", t.panel),
+                    ("sunken", t.sunken),
+                ] {
                     let ratio = contrast(text, back);
                     assert!(ratio >= 4.5, "{name} on {on}, dark {}: {ratio:.2}", t.dark);
                 }

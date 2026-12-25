@@ -36,7 +36,11 @@ impl Page {
             note,
             vec![
                 button("speed-test", press)
-                    .kind(if run.running { Kind::Neutral } else { Kind::Primary })
+                    .kind(if run.running {
+                        Kind::Neutral
+                    } else {
+                        Kind::Primary
+                    })
                     .busy(run.stopping)
                     .on_click(cx, self.act(|m, cx| m.toggle_speed(cx)))
                     .into_any_element(),
@@ -48,16 +52,29 @@ impl Page {
         let bar = div().h(px(3.)).when(run.running, |d| {
             d.child(ui::progress("speed-progress", step.map_or(0.02, share), cx))
         });
-        let trouble = run.trouble.filter(|_| !run.running).map(|trouble| self.speed_trouble(trouble, lang, cx));
+        let trouble = run
+            .trouble
+            .filter(|_| !run.running)
+            .map(|trouble| self.speed_trouble(trouble, lang, cx));
         let map_high = high - if trouble.is_some() { 480.0 } else { 420.0 };
 
         let mut parts = vec![head.into_any_element(), bar.into_any_element()];
         parts.push(self.map(map_high.clamp(170.0, 380.0)).into_any_element());
         parts.extend(trouble);
         parts.push(self.speed_cards(lang, cx));
-        if let Some(result) = run.result.value.filter(|r| !run.running && !r.interrupted && run.trouble.is_none()) {
+        if let Some(result) = run
+            .result
+            .value
+            .filter(|r| !run.running && !r.interrupted && run.trouble.is_none())
+        {
             let at = text::moment(result.at, now(), lang);
-            parts.push(dim(format!("{} {at}", lang.pick("Measured at", "Măsurat la")), cx).into_any_element());
+            parts.push(
+                dim(
+                    format!("{} {at}", lang.pick("Measured at", "Măsurat la")),
+                    cx,
+                )
+                .into_any_element(),
+            );
         }
         self.scrolling(parts)
     }
@@ -69,13 +86,21 @@ impl Page {
             let step = run.now;
             let title = match step {
                 _ if run.stopping => lang.pick("Stopping", "Se oprește"),
-                None => lang.pick("Connecting to the test server", "Se conectează la serverul de test"),
+                None => lang.pick(
+                    "Connecting to the test server",
+                    "Se conectează la serverul de test",
+                ),
                 Some(s) => match s.phase {
-                    SpeedPhase::Latency => {
-                        lang.pick("Measuring the response at rest", "Se măsoară răspunsul în repaus")
+                    SpeedPhase::Latency => lang.pick(
+                        "Measuring the response at rest",
+                        "Se măsoară răspunsul în repaus",
+                    ),
+                    SpeedPhase::Download => {
+                        lang.pick("Measuring the download", "Se măsoară descărcarea")
                     }
-                    SpeedPhase::Download => lang.pick("Measuring the download", "Se măsoară descărcarea"),
-                    SpeedPhase::Upload => lang.pick("Measuring the upload", "Se măsoară încărcarea"),
+                    SpeedPhase::Upload => {
+                        lang.pick("Measuring the upload", "Se măsoară încărcarea")
+                    }
                 },
             };
             let mut note = String::new();
@@ -83,9 +108,9 @@ impl Page {
                 let time = text::duration(i64::from(s.elapsed_ms), lang);
                 let moved = text::data(s.bytes, lang);
                 note = match (s.phase, lang) {
-                    _ if s.bytes == 0 => {
-                        lang.pick("Waiting for the first data", "Se așteaptă primele date").into()
-                    }
+                    _ if s.bytes == 0 => lang
+                        .pick("Waiting for the first data", "Se așteaptă primele date")
+                        .into(),
                     (SpeedPhase::Download, Lang::En) => format!("{moved} received in {time}."),
                     (SpeedPhase::Download, Lang::Ro) => format!("{moved} primiți în {time}."),
                     (_, Lang::En) => format!("{moved} sent in {time}."),
@@ -162,9 +187,18 @@ impl Page {
         let t = cx.theme();
         let run = &self.model.read(cx).speed;
         let step = run.now.filter(|_| run.running);
-        let done = run.result.value.filter(|_| !run.running && run.trouble.is_none());
-        let card = |name: &'static str, phase: SpeedPhase, color: Hsla, trace: &Vec<f32>, value: Option<f32>| {
-            let live = step.filter(|s| s.phase == phase && s.bytes > 0).map(|s| s.mbps);
+        let done = run
+            .result
+            .value
+            .filter(|_| !run.running && run.trouble.is_none());
+        let card = |name: &'static str,
+                    phase: SpeedPhase,
+                    color: Hsla,
+                    trace: &Vec<f32>,
+                    value: Option<f32>| {
+            let live = step
+                .filter(|s| s.phase == phase && s.bytes > 0)
+                .map(|s| s.mbps);
             // The download keeps its number while the upload runs.
             let finished = (step.is_some_and(|s| s.phase == SpeedPhase::Upload)
                 && phase == SpeedPhase::Download)
@@ -202,12 +236,27 @@ impl Page {
                         .h(px(74.))
                         .child(chart::trace(trace.clone(), color)),
                 )
-                .child(div().relative().p(px(18.)).child(strong(name).text_color(t.dim)).child(body))
+                .child(
+                    div()
+                        .relative()
+                        .p(px(18.))
+                        .child(strong(name).text_color(t.dim))
+                        .child(body),
+                )
         };
         let bars = [
-            (lang.pick("At rest", "În repaus"), done.and_then(|r| r.idle_ms)),
-            (lang.pick("Downloading", "La descărcare"), done.and_then(|r| r.download_ms)),
-            (lang.pick("Uploading", "La încărcare"), done.and_then(|r| r.upload_ms)),
+            (
+                lang.pick("At rest", "În repaus"),
+                done.and_then(|r| r.idle_ms),
+            ),
+            (
+                lang.pick("Downloading", "La descărcare"),
+                done.and_then(|r| r.download_ms),
+            ),
+            (
+                lang.pick("Uploading", "La încărcare"),
+                done.and_then(|r| r.upload_ms),
+            ),
         ];
         let measured = longest_of(&bars);
         let longest = measured.unwrap_or(1.0).max(1.0);
@@ -221,28 +270,37 @@ impl Page {
             .gap(px(10.))
             .child(strong(lang.pick("Response time", "Timp de răspuns")).text_color(t.dim))
             .when(measured.is_none() && !run.running, |d| {
-                d.gap(px(8.)).child(div().text_color(t.dim).child(lang.pick("Not measured yet", "Nemăsurat încă")))
+                d.gap(px(8.)).child(
+                    div()
+                        .text_color(t.dim)
+                        .child(lang.pick("Not measured yet", "Nemăsurat încă")),
+                )
             })
-            .children(bars.into_iter().filter(|_| measured.is_some() || run.running).map(|(name, ms)| {
-                let waits = ms.zip(idle).is_some_and(|(ms, idle)| ms - idle >= 60.0);
-                let time = ms.map_or_else(String::new, |ms| format!("{} ms", text::ms(ms, lang)));
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .text_size(px(14.))
-                    .child(div().w(px(94.)).flex_none().whitespace_nowrap().child(name))
-                    .child(
-                        div().flex_1().h(px(6.)).rounded_full().bg(t.sunken).child(
-                            div()
-                                .h_full()
-                                .rounded_full()
-                                .bg(if waits { t.warn } else { t.series[1] })
-                                .w(relative(ms.map_or(0.0, |ms| (ms / longest).max(0.03)))),
-                        ),
-                    )
-                    .child(figures(time).w(px(62.)).flex_none().text_right())
-            }));
+            .children(
+                bars.into_iter()
+                    .filter(|_| measured.is_some() || run.running)
+                    .map(|(name, ms)| {
+                        let waits = ms.zip(idle).is_some_and(|(ms, idle)| ms - idle >= 60.0);
+                        let time =
+                            ms.map_or_else(String::new, |ms| format!("{} ms", text::ms(ms, lang)));
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .text_size(px(14.))
+                            .child(div().w(px(94.)).flex_none().whitespace_nowrap().child(name))
+                            .child(
+                                div().flex_1().h(px(6.)).rounded_full().bg(t.sunken).child(
+                                    div()
+                                        .h_full()
+                                        .rounded_full()
+                                        .bg(if waits { t.warn } else { t.series[1] })
+                                        .w(relative(ms.map_or(0.0, |ms| (ms / longest).max(0.03)))),
+                                ),
+                            )
+                            .child(figures(time).w(px(62.)).flex_none().text_right())
+                    }),
+            );
         let download = done.map(|r| r.download_mbps);
         let upload = done.and_then(|r| r.upload_mbps);
         div()

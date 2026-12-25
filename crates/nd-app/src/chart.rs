@@ -53,12 +53,20 @@ const AXIS: f32 = 22.0;
 /// The next round number above `value`, whose half is round too: 1, 2, 4, 6, 10, 20 and so on.
 fn round_up(value: f32) -> f32 {
     let power = 10_f32.powf(value.max(1e-3).log10().floor());
-    [1.0, 2.0, 4.0, 6.0, 10.0].into_iter().map(|n| n * power).find(|n| *n >= value * 0.999).unwrap_or(value)
+    [1.0, 2.0, 4.0, 6.0, 10.0]
+        .into_iter()
+        .map(|n| n * power)
+        .find(|n| *n >= value * 0.999)
+        .unwrap_or(value)
 }
 
 impl Chart {
     pub fn new() -> Self {
-        Self { data: Rc::default(), hover: None, bounds: Rc::default() }
+        Self {
+            data: Rc::default(),
+            hover: None,
+            bounds: Rc::default(),
+        }
     }
 
     pub fn show(&mut self, data: ChartData, cx: &mut Context<Self>) {
@@ -69,11 +77,18 @@ impl Chart {
     }
 
     fn top(&self) -> f32 {
-        let mut values: Vec<f32> =
-            self.data.series.iter().flat_map(|s| s.points.iter().filter_map(|p| p.1)).collect();
+        let mut values: Vec<f32> = self
+            .data
+            .series
+            .iter()
+            .flat_map(|s| s.points.iter().filter_map(|p| p.1))
+            .collect();
         values.sort_by(f32::total_cmp);
         // One spike should not flatten the rest: it leaves the picture at the top instead.
-        let most = values.get((values.len().saturating_sub(1)) * 99 / 100).copied().unwrap_or(0.0);
+        let most = values
+            .get((values.len().saturating_sub(1)) * 99 / 100)
+            .copied()
+            .unwrap_or(0.0);
         let last = values.last().copied().unwrap_or(0.0);
         let top = if last > most * 2.5 { most * 1.6 } else { last };
         round_up(top.max(self.data.least) * 1.08)
@@ -90,8 +105,19 @@ impl Chart {
     }
 }
 
-fn paint(data: &ChartData, top: f32, hover: Option<f32>, line: Hsla, ink: Hsla, area: Bounds<Pixels>, window: &mut Window) {
-    let (w, h) = (f32::from(area.size.width), f32::from(area.size.height) - AXIS);
+fn paint(
+    data: &ChartData,
+    top: f32,
+    hover: Option<f32>,
+    line: Hsla,
+    ink: Hsla,
+    area: Bounds<Pixels>,
+    window: &mut Window,
+) {
+    let (w, h) = (
+        f32::from(area.size.width),
+        f32::from(area.size.height) - AXIS,
+    );
     let span = (data.to - data.from).max(1) as f32;
     let x = |at: Millis| (at - data.from) as f32 / span * w;
     let y = |value: f32| h - (value / top).min(1.0) * (h - 6.0);
@@ -113,7 +139,8 @@ fn paint(data: &ChartData, top: f32, hover: Option<f32>, line: Hsla, ink: Hsla, 
         if series.dots {
             for (time, value) in &series.points {
                 if let Some(value) = value {
-                    let bounds = Bounds::new(at(x(*time) - 3.0, y(*value) - 3.0), size(px(6.), px(6.)));
+                    let bounds =
+                        Bounds::new(at(x(*time) - 3.0, y(*value) - 3.0), size(px(6.), px(6.)));
                     window.paint_quad(fill(bounds, series.color).corner_radii(px(3.)));
                 }
             }
@@ -140,7 +167,11 @@ fn paint(data: &ChartData, top: f32, hover: Option<f32>, line: Hsla, ink: Hsla, 
             }
             let mut path = PathBuilder::stroke(px(1.75));
             for (i, &(x, y)) in run.iter().enumerate() {
-                if i == 0 { path.move_to(at(x, y)) } else { path.line_to(at(x, y)) }
+                if i == 0 {
+                    path.move_to(at(x, y))
+                } else {
+                    path.line_to(at(x, y))
+                }
             }
             if let Ok(path) = path.build() {
                 window.paint_path(path, series.color);
@@ -161,7 +192,10 @@ fn paint(data: &ChartData, top: f32, hover: Option<f32>, line: Hsla, ink: Hsla, 
 
 fn nearest(series: &Series, data: &ChartData, hover: f32) -> Option<(Millis, f32)> {
     let wanted = data.from + ((data.to - data.from) as f32 * hover) as Millis;
-    let (time, value) = series.points.iter().min_by_key(|(at, _)| (at - wanted).abs())?;
+    let (time, value) = series
+        .points
+        .iter()
+        .min_by_key(|(at, _)| (at - wanted).abs())?;
     let close = (data.to - data.from) / 40;
     ((time - wanted).abs() <= close).then_some((*time, (*value)?))
 }
@@ -173,16 +207,30 @@ impl Render for Chart {
         let (top, hover, bounds) = (self.top(), self.hover, self.bounds.clone());
         let days = (data.to - data.from) / 86_400_000;
         let ticks = if days <= 1 { 6 } else { 5 };
-        let label = |at: Millis| if days <= 1 { text::clock(at) } else { text::day(at, lang) };
+        let label = |at: Millis| {
+            if days <= 1 {
+                text::clock(at)
+            } else {
+                text::day(at, lang)
+            }
+        };
         let decimals = if top < 0.5 { 2 } else { usize::from(top < 5.0) };
-        let scale = |share: f32| format!("{} {}", text::number(top * share, decimals, lang), data.unit);
+        let scale = |share: f32| {
+            format!(
+                "{} {}",
+                text::number(top * share, decimals, lang),
+                data.unit
+            )
+        };
         let tip = hover.map(|hover| {
             let at = data.from + ((data.to - data.from) as f32 * hover) as Millis;
             let on_left = hover > 0.6;
             div()
                 .absolute()
                 .top(px(4.))
-                .when(on_left, |d| d.right(gpui::relative(1.0 - hover)).mr(px(10.)))
+                .when(on_left, |d| {
+                    d.right(gpui::relative(1.0 - hover)).mr(px(10.))
+                })
                 .when(!on_left, |d| d.left(gpui::relative(hover)).ml(px(10.)))
                 .px(px(11.))
                 .py(px(8.))
@@ -201,7 +249,11 @@ impl Render for Chart {
                             .gap(px(7.))
                             .child(div().size(px(8.)).rounded_full().bg(series.color))
                             .child(series.name)
-                            .child(figures(reading(value, data.unit, lang)).ml_auto().pl(px(10.))),
+                            .child(
+                                figures(reading(value, data.unit, lang))
+                                    .ml_auto()
+                                    .pl(px(10.)),
+                            ),
                     )
                 }))
         });
@@ -219,7 +271,9 @@ impl Render for Chart {
             .child(
                 canvas(
                     move |area, _, _| bounds.set(area),
-                    move |area, _, window, _| paint(&shown, top, hover, t.line, t.dim, area, window),
+                    move |area, _, window, _| {
+                        paint(&shown, top, hover, t.line, t.dim, area, window)
+                    },
                 )
                 .absolute()
                 .inset_0(),
@@ -235,19 +289,33 @@ impl Render for Chart {
                     .child(figures(scale(value)))
             }))
             .child(
-                div().absolute().left_0().right_0().bottom_0().h(px(AXIS - 5.)).flex().justify_between().children(
-                    (0..ticks).map(|i| {
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(px(AXIS - 5.))
+                    .flex()
+                    .justify_between()
+                    .children((0..ticks).map(|i| {
                         let at = data.from + (data.to - data.from) * i / (ticks - 1);
-                        div().text_size(px(12.5)).line_height(px(16.)).text_color(t.dim).child(figures(label(at)))
-                    }),
-                ),
+                        div()
+                            .text_size(px(12.5))
+                            .line_height(px(16.))
+                            .text_color(t.dim)
+                            .child(figures(label(at)))
+                    })),
             )
             .children(tip)
     }
 }
 
 fn reading(value: f32, unit: &str, lang: text::Lang) -> String {
-    if unit == "Mb/s" { text::speed_text(value, lang) } else { format!("{} {unit}", text::ms(value, lang)) }
+    if unit == "Mb/s" {
+        text::speed_text(value, lang)
+    } else {
+        format!("{} {unit}", text::ms(value, lang))
+    }
 }
 
 /// A small area without axes: the speeds of a running test. It scales to what it shows, so a
@@ -264,13 +332,20 @@ pub fn trace(values: Vec<f32>, color: Hsla) -> impl IntoElement {
             let room = values.len().next_multiple_of(60);
             let at = |i: usize| {
                 let x = i as f32 / (room - 1) as f32 * w;
-                point(area.origin.x + px(x), area.origin.y + px(h - values[i] / top * (h - 2.0)))
+                point(
+                    area.origin.x + px(x),
+                    area.origin.y + px(h - values[i] / top * (h - 2.0)),
+                )
             };
             let mut line = PathBuilder::stroke(px(2.));
             let mut under = PathBuilder::fill();
             under.move_to(point(area.origin.x, area.origin.y + px(h)));
             for i in 0..values.len() {
-                if i == 0 { line.move_to(at(i)) } else { line.line_to(at(i)) }
+                if i == 0 {
+                    line.move_to(at(i))
+                } else {
+                    line.line_to(at(i))
+                }
                 under.line_to(at(i));
             }
             under.line_to(point(at(values.len() - 1).x, area.origin.y + px(h)));
@@ -292,8 +367,19 @@ mod tests {
 
     #[test]
     fn scales_end_on_round_numbers() {
-        for (value, top) in [(0.9, 1.0), (13.0, 20.0), (21.0, 40.0), (47.0, 60.0), (430.0, 600.0), (100.0, 100.0)] {
-            assert!((round_up(value) - top).abs() < top * 1e-3, "{value}: {}", round_up(value));
+        for (value, top) in [
+            (0.9, 1.0),
+            (13.0, 20.0),
+            (21.0, 40.0),
+            (47.0, 60.0),
+            (430.0, 600.0),
+            (100.0, 100.0),
+        ] {
+            assert!(
+                (round_up(value) - top).abs() < top * 1e-3,
+                "{value}: {}",
+                round_up(value)
+            );
         }
     }
 }

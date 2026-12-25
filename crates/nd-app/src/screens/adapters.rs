@@ -38,14 +38,21 @@ impl Page {
                 panel(cx).child(ui::empty("adapters", text, "", None, cx))
             }
             Some(list) if list.is_empty() => {
-                let name = lang.pick("No network adapter found", "Nu s-a găsit niciun adaptor de rețea");
+                let name = lang.pick(
+                    "No network adapter found",
+                    "Nu s-a găsit niciun adaptor de rețea",
+                );
                 let note = lang.pick(
                     "The driver may be missing. Install it from the site of the computer's maker.",
                     "Poate lipsește driverul. Instalează-l de pe site-ul producătorului calculatorului.",
                 );
                 panel(cx).child(ui::empty("adapters", name, note, None, cx))
             }
-            Some(list) => panel(cx).children(list.iter().enumerate().map(|(i, a)| self.adapter(i, a, lang, cx))),
+            Some(list) => panel(cx).children(
+                list.iter()
+                    .enumerate()
+                    .map(|(i, a)| self.adapter(i, a, lang, cx)),
+            ),
         };
         let mut parts = vec![head.into_any_element()];
         if let Some(error) = slot.error.filter(|_| slot.value.is_some()) {
@@ -59,7 +66,11 @@ impl Page {
         let t = cx.theme();
         let model = self.model.read(cx);
         let busy = model.adapter_work.is_some();
-        let work = model.adapter_work.as_ref().filter(|(id, _)| *id == a.id).map(|(_, w)| *w);
+        let work = model
+            .adapter_work
+            .as_ref()
+            .filter(|(id, _)| *id == a.id)
+            .map(|(_, w)| *w);
         let on = a.status != AdapterStatus::Disabled;
         let live = a.status == AdapterStatus::Connected;
         let status = match work {
@@ -69,7 +80,11 @@ impl Page {
             Some(AdapterWork::Reverting) => lang.pick("Reverting", "Se revine").into(),
             None => text::adapter_status(a.status, a.link_bps, lang),
         };
-        let kind = if a.kind == AdapterKind::Wifi { "wifi" } else { "adapters" };
+        let kind = if a.kind == AdapterKind::Wifi {
+            "wifi"
+        } else {
+            "adapters"
+        };
 
         let adapter = a.clone();
         let entity = self.model.clone();
@@ -94,7 +109,10 @@ impl Page {
             button(("boost", i), label)
                 .busy(busy)
                 .disabled(!on)
-                .on_click(cx, self.act(move |m, cx| ask_boost(m, &id, boosted, lang, cx)))
+                .on_click(
+                    cx,
+                    self.act(move |m, cx| ask_boost(m, &id, boosted, lang, cx)),
+                )
                 .w(px(158.))
         });
         div()
@@ -121,7 +139,12 @@ impl Page {
                     .w(px(146.))
                     .flex_none()
                     .child(ui::figures(status))
-                    .when(boosted, |d| d.child(dim(lang.pick("Performance mode on", "Mod performanță activ"), cx))),
+                    .when(boosted, |d| {
+                        d.child(dim(
+                            lang.pick("Performance mode on", "Mod performanță activ"),
+                            cx,
+                        ))
+                    }),
             )
             .children(boost)
             .child(switch)
@@ -159,9 +182,16 @@ fn ask_off(m: &mut Model, adapter: &Adapter, lang: Lang, cx: &mut Context<Model>
 
 fn ask_boost(m: &mut Model, id: &AdapterId, boosted: bool, lang: Lang, cx: &mut Context<Model>) {
     let id = id.clone();
-    let work = if boosted { AdapterWork::Reverting } else { AdapterWork::Boosting };
+    let work = if boosted {
+        AdapterWork::Reverting
+    } else {
+        AdapterWork::Boosting
+    };
     let title = if boosted {
-        lang.pick("Go back to the original settings?", "Revii la setările inițiale?")
+        lang.pick(
+            "Go back to the original settings?",
+            "Revii la setările inițiale?",
+        )
     } else {
         lang.pick("Turn on performance mode?", "Pornești modul performanță?")
     };

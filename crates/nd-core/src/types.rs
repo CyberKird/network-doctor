@@ -22,7 +22,9 @@ pub enum Error {
     NothingToDo,
     /// The driver or the system refused every change; nothing was modified.
     Refused,
-    /// The speed or update server cannot be reached.
+    /// Nothing out there can be reached. Not the same as a slow line.
+    Offline,
+    /// The internet works, but the speed or update server does not answer.
     NoAnswer,
     /// Too many speed tests in a row.
     TooManyRequests,
@@ -429,6 +431,7 @@ pub struct SpeedProgress {
     pub bytes: u64,
     /// 0 until the first byte arrives: "connecting".
     pub elapsed_ms: u32,
+    /// Grows on slow lines, which are measured for longer.
     pub total_ms: u32,
 }
 
@@ -455,6 +458,9 @@ pub struct SpeedResult {
     /// Extra delay under load.
     pub bufferbloat_ms: Option<f32>,
     pub grade: Option<Grade>,
+    /// Stopped by the user or by the line before the figures had settled. They
+    /// are what was measured until then.
+    pub interrupted: bool,
 }
 
 // Wi-Fi

@@ -268,6 +268,7 @@ impl Demo {
                 upload_ms: Some(52.0),
                 bufferbloat_ms: Some(38.0),
                 grade: Some(Grade::B),
+                interrupted: false,
             })
         })
     }
@@ -346,7 +347,7 @@ impl Demo {
     }
 
     pub fn tools(&self) -> Vec<Tool> {
-        crate::tools::list()
+        crate::repair::tools()
     }
 
     pub fn run_tool(&self, _id: ToolId) -> Job<()> {

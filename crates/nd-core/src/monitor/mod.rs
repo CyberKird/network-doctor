@@ -28,7 +28,8 @@ use crate::{
 };
 
 const SMALL_PROBE: u64 = 1_000_000;
-const LARGE_PROBE: u64 = 25_000_000;
+// Under 10 MB: the server meters larger requests and then refuses them for an hour.
+const LARGE_PROBE: u64 = 9_000_000;
 /// Between speed probes while someone looks at the monitor.
 const WATCHED: Duration = Duration::from_secs(60);
 /// A problem has to show twice before it counts: one lost ping in three is already 33%.

@@ -28,7 +28,7 @@ It is free, has no ads and no account, and speaks English and Romanian.
 **Fix my internet.** Checks the adapter, the router, the line and DNS, in this order, then
 suggests one step. Nothing on your computer changes until you confirm it.
 
-<img src="docs/images/repair.gif" width="860" alt="Fix my internet finds that DNS does not answer and offers to clear the cache">
+<img src="docs/images/repair.gif" width="860" alt="Fix my internet checks one link after the other, finds that DNS does not answer and offers to switch to a public DNS">
 
 **Speed test that shows more than speed.** Measures download, upload, and how slow everything else
 gets meanwhile. That last number explains why calls break up on a line that looks fast. It also
@@ -119,8 +119,8 @@ A network tool has to talk to the network, so this is the whole list:
 one step that needs them, such as restarting an adapter, and only after you clicked it.
 
 **How much data does it use?** A speed test takes a few hundred MB on a fast line and very little on
-a slow one. The small probes of the monitor take about 2 MB each, with a daily limit, and can be
-turned off.
+a slow one. The small probes of the monitor take about 1 MB each (twice that with IPv6), a few more when
+it confirms a slowdown. They stop at a daily limit and can be turned off.
 
 **Can it repair a problem at my provider?** No. It can show that the problem is there, and since
 when, which usually makes the call shorter.

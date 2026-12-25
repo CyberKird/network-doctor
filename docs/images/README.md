@@ -3,7 +3,7 @@
 The main README uses these names. Replace a file, keep its name.
 
 All of them come from a release build with `--demo`, so they show no real network. English, 3D
-quality High, Windows display scaling 200%, window of 1080 x 760 points (a 2160 x 1520 picture).
+quality High, window of 1080 x 760 points, display scaling 150% or more (at least 1620 x 1140 pixels).
 Only the window, without desktop or shadow. Wait until the numbers have stopped moving. PNG,
 compressed without loss, under 600 KB each.
 
@@ -17,9 +17,9 @@ compressed without loss, under 600 KB each.
 | `wifi.png` | dark | `--theme dark --screen wifi` | Own network marked, several neighbours, two bands to choose from |
 | `diagnostics.png` | dark | `--theme dark --screen diagnostics` | All four targets, the DNS comparison finished, the IP configuration |
 
-`repair.gif`: 8 to 10 seconds, 1080 px wide, 20 to 25 frames per second, under 8 MB. Start with the
-check running, the links turn green one by one, DNS fails, the proposal appears, the pointer clicks
-it and the confirmation opens. Hold the last frame for two seconds. No cuts.
+`repair.gif`: 8 to 10 seconds, 1080 px wide, 20 frames per second, under 8 MB. Start with the check
+running, the links turn green one by one, DNS fails, the proposal appears, the pointer clicks it and
+the confirmation opens. Hold the last frame for two seconds. No cuts.
 
 `social-preview.png` (1280 x 640) is the picture for links to the repository. It is not used in the
 README; it is uploaded under Settings, General, Social preview.

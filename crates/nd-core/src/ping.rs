@@ -42,24 +42,29 @@ impl Stats {
     }
 }
 
-/// Several pings in a row. `gap` spreads them out, so that one hiccup does not
-/// swallow them all.
+/// Several pings, sent `gap` apart whether or not the last one is back: on a
+/// bad line an answer can take seconds, and still counts.
+pub fn echoes(ip: IpAddr, hop_limit: Option<u8>, count: u32, gap: Duration, cancel: &Cancel) -> Vec<Echo> {
+    thread::scope(|s| {
+        let threads: Vec<_> = (0..count)
+            .map(|i| {
+                let send = move || {
+                    thread::sleep(gap * i);
+                    if cancel.is_cancelled() { Echo::Lost } else { sys::echo(ip, hop_limit, PING_TIMEOUT) }
+                };
+                thread::Builder::new().stack_size(128 * 1024).spawn_scoped(s, send)
+            })
+            .collect();
+        let result = |t: std::io::Result<thread::ScopedJoinHandle<_>>| t.ok()?.join().ok();
+        threads.into_iter().map(|t| result(t).unwrap_or(Echo::Lost)).collect()
+    })
+}
+
 pub fn ping(ip: IpAddr, count: u32, gap: Duration, cancel: &Cancel) -> Stats {
-    let mut times = Vec::with_capacity(count as usize);
-    let mut sent = 0;
-    for i in 0..count {
-        if cancel.is_cancelled() {
-            break;
-        }
-        if i > 0 {
-            thread::sleep(gap);
-        }
-        sent += 1;
-        if let Echo::Reply(ms) = sys::echo(ip, None, PING_TIMEOUT) {
-            times.push(ms);
-        }
-    }
-    Stats::of(sent.max(1), &times)
+    let answers = echoes(ip, None, count, gap, cancel);
+    let times: Vec<_> =
+        answers.iter().filter_map(|e| if let Echo::Reply(ms) = e { Some(*ms) } else { None }).collect();
+    Stats::of(count, &times)
 }
 
 pub fn once(ip: IpAddr) -> Option<f32> {
@@ -76,17 +81,27 @@ pub fn tcp(ip: IpAddr, port: u16, timeout: Duration) -> Option<f32> {
     Some(started.elapsed().as_secs_f32() * 1000.0)
 }
 
-/// Whether any of these answers. Returns with the first that does.
-pub fn any_tcp(targets: &[(IpAddr, u16)], timeout: Duration) -> bool {
+/// The system repeats a lost request after one, three and seven seconds.
+pub const TCP_TIMEOUT: Duration = Duration::from_secs(8);
+
+pub type Attempt = Box<dyn FnOnce() -> bool + Send>;
+
+pub fn tcp_attempt(ip: IpAddr, port: u16) -> Attempt {
+    Box::new(move || tcp(ip, port, TCP_TIMEOUT).is_some())
+}
+
+/// Tries everything at once and returns with the first success. Patience only
+/// costs time when all of them fail.
+pub fn any(attempts: impl IntoIterator<Item = Attempt>) -> bool {
     let (tx, rx) = std::sync::mpsc::channel();
-    for &(ip, port) in targets {
+    for attempt in attempts {
         let tx = tx.clone();
         thread::spawn(move || {
-            let _ = tx.send(tcp(ip, port, timeout).is_some());
+            let _ = tx.send(attempt());
         });
     }
     drop(tx);
-    rx.into_iter().any(|open| open)
+    rx.into_iter().any(|ok| ok)
 }
 
 #[cfg(test)]

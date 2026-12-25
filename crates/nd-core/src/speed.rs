@@ -1,3 +1,8 @@
+//! The speed test. People run it when the connection is bad, so it has to give
+//! an honest figure from 0.05 Mb/s to a gigabit: it starts with one stream and
+//! small pieces, grows only as far as the line can take it, and keeps measuring
+//! until the figure settles. Nothing but silence ends it early.
+
 use std::{
     io::{self, Read},
     net::IpAddr,
@@ -13,7 +18,7 @@ use ureq::{Agent, SendBody};
 
 use crate::{
     Error, dns,
-    http::{self, SPEED_HOST, mbps},
+    http::{self, mbps},
     job::Worker,
     ping,
     types::{Grade, SpeedPhase, SpeedProgress, SpeedResult, now},
@@ -21,40 +26,54 @@ use crate::{
 
 /// Per download request. The server refuses anything much above this.
 const REQUEST: u64 = 50_000_000;
+/// The first upload. At 0.05 Mb/s it takes under three seconds.
+const UPLOAD_MIN: u64 = 16_000;
 const UPLOAD_MAX: u64 = 10_000_000;
+/// One connection rarely fills a fast line, and several only get in each other's way on a slow one.
 const STREAMS: usize = 3;
-/// Counted from the first byte, so connecting does not eat into it.
-const WINDOW: Duration = Duration::from_secs(6);
+const FAST_MBPS: f32 = 2.0;
 /// TCP starts slowly; the first stretch understates the line.
 const WARMUP: Duration = Duration::from_millis(1200);
-const FIRST_BYTE: Duration = Duration::from_secs(10);
+/// Long enough for a fast line. Slower ones go on until the figure settles.
+const SHORTEST: Duration = Duration::from_secs(6);
+const LONGEST: Duration = Duration::from_secs(25);
+/// Nothing at all for this long, and the line counts as dead rather than slow.
+const SILENCE: Duration = Duration::from_secs(20);
+/// Finding the server and shaking hands takes several round trips, each of them seconds on a bad line.
+const FIRST_BYTE: Duration = Duration::from_secs(45);
 const TICK: Duration = Duration::from_millis(100);
 const IDLE_SAMPLES: u32 = 10;
 
 /// Shared by the streams of one direction and the thread that watches them.
 #[derive(Default)]
 struct Meter {
-    /// As it moves, for the display. Uploads count here when they are handed to
-    /// the system, which can be ahead of the line.
-    moving: AtomicU64,
-    /// Completed for certain: received, or confirmed by the server.
-    certain: AtomicU64,
-    /// When `certain` last grew, in microseconds since `first`.
-    certain_at: AtomicU64,
+    /// Received, or confirmed by the server.
+    bytes: AtomicU64,
+    /// When `bytes` last grew, in microseconds since `first`.
+    grew_at: AtomicU64,
     first: OnceLock<Instant>,
     stop: AtomicBool,
     failure: Mutex<Option<Error>>,
 }
 
 impl Meter {
-    fn add_certain(&self, bytes: u64) {
-        let first = self.first.get_or_init(Instant::now);
-        self.certain.fetch_add(bytes, Relaxed);
-        self.certain_at.fetch_max(first.elapsed().as_micros() as u64, Relaxed);
+    fn begin(&self) -> Instant {
+        *self.first.get_or_init(Instant::now)
+    }
+
+    fn add(&self, bytes: u64) {
+        let at = self.begin().elapsed().as_micros() as u64;
+        self.bytes.fetch_add(bytes, Relaxed);
+        self.grew_at.fetch_max(at, Relaxed);
+    }
+
+    /// (bytes so far, microseconds since the first)
+    fn read(&self) -> (u64, u64) {
+        (self.bytes.load(Relaxed), self.grew_at.load(Relaxed))
     }
 
     fn fail(&self, error: Error) {
-        self.failure.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(error);
+        *self.failure.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
     }
 
     fn failure(&self) -> Option<Error> {
@@ -66,13 +85,32 @@ impl Meter {
     }
 }
 
-fn download(agent: &Agent, meter: &Meter) -> Result<(), Error> {
-    let mut buffer = vec![0; 64 * 1024];
+/// Repeats one request after another. A broken connection is normal on a bad
+/// line and starts over; only a refusal by the server is final.
+fn stream(meter: &Meter, mut request: impl FnMut() -> Result<(), Error>) {
+    let mut failures = 0;
     while !meter.stopped() {
-        let response = agent
-            .get(format!("{SPEED_HOST}/__down?bytes={REQUEST}"))
-            .call()
-            .map_err(|e| http::failure(&e))?;
+        let before = meter.read().0;
+        match request() {
+            Ok(()) => failures = 0,
+            Err(_) if meter.stopped() => return,
+            Err(e) => {
+                failures = if meter.read().0 > before { 0 } else { failures + 1 };
+                meter.fail(e);
+                if matches!(e, Error::TooManyRequests | Error::ServerError) || failures >= 4 {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(500));
+            }
+        }
+    }
+}
+
+fn download(agent: &Agent, server: &str, meter: &Meter) {
+    let mut buffer = vec![0; 64 * 1024];
+    stream(meter, || {
+        let url = format!("{server}/__down?bytes={REQUEST}");
+        let response = agent.get(url).call().map_err(|e| http::failure(&e))?;
         if response.status() != 200 {
             return Err(http::status_error(response.status().as_u16()));
         }
@@ -80,18 +118,15 @@ fn download(agent: &Agent, meter: &Meter) -> Result<(), Error> {
         while !meter.stopped() {
             match body.read(&mut buffer) {
                 Ok(0) => break,
-                Ok(n) => {
-                    meter.moving.fetch_add(n as u64, Relaxed);
-                    meter.add_certain(n as u64);
-                }
+                Ok(n) => meter.add(n as u64),
                 Err(_) => return Err(Error::ConnectionLost),
             }
         }
-    }
-    Ok(())
+        Ok(())
+    });
 }
 
-/// Zeros, counted on the way out.
+/// Zeros, until the test is over.
 struct Payload<'a> {
     left: u64,
     meter: &'a Meter,
@@ -102,37 +137,39 @@ impl Read for Payload<'_> {
         if self.meter.stopped() {
             return Err(io::Error::other("stopped"));
         }
+        self.meter.begin();
         let n = self.left.min(buffer.len() as u64) as usize;
         buffer[..n].fill(0);
         self.left -= n as u64;
-        self.meter.moving.fetch_add(n as u64, Relaxed);
-        self.meter.first.get_or_init(Instant::now);
         Ok(n)
     }
 }
 
-fn upload(agent: &Agent, meter: &Meter) -> Result<(), Error> {
-    let mut size: u64 = 100_000;
-    while !meter.stopped() {
+/// Counts only what the server confirmed: the system takes megabytes off our
+/// hands at once, whatever the line does.
+fn upload(agent: &Agent, server: &str, meter: &Meter) {
+    let mut size = UPLOAD_MIN;
+    stream(meter, || {
         let started = Instant::now();
         let mut payload = Payload { left: size, meter };
-        let sent = agent
-            .post(format!("{SPEED_HOST}/__up"))
+        let response = agent
+            .post(format!("{server}/__up"))
             .header("Content-Length", size.to_string())
             .header("Content-Type", "application/octet-stream")
-            .send(SendBody::from_reader(&mut payload));
-        match sent {
-            Ok(r) if r.status() == 200 => meter.add_certain(size),
-            Ok(r) => return Err(http::status_error(r.status().as_u16())),
-            Err(_) if meter.stopped() => return Ok(()),
-            Err(e) => return Err(http::failure(&e)),
+            .send(SendBody::from_reader(&mut payload))
+            .map_err(|e| http::failure(&e))?;
+        if response.status() != 200 {
+            return Err(http::status_error(response.status().as_u16()));
         }
+        // Read to the end, so that the connection can be used again.
+        let _ = response.into_body().read_to_vec();
+        meter.add(size);
         // Aim for half a second each: long enough to fill the line, short
         // enough that what is unfinished at the end does not matter.
         let next = size as f64 * 0.5 / started.elapsed().as_secs_f64().max(0.01);
-        size = (next as u64).clamp(size / 2, size * 4).clamp(50_000, UPLOAD_MAX);
-    }
-    Ok(())
+        size = (next as u64).clamp(size / 2, size * 4).clamp(UPLOAD_MIN, UPLOAD_MAX);
+        Ok(())
+    });
 }
 
 /// The way round trips are measured through the whole test, so that the
@@ -148,13 +185,13 @@ impl RoundTrip {
         let ip = dns::PUBLIC_V4[0];
         ping::once(ip)
             .map(|_| Self::Ping(ip))
-            .or_else(|| ping::tcp(ip, 443, Duration::from_secs(2)).map(|_| Self::Tcp(ip)))
+            .or_else(|| ping::tcp(ip, 443, ping::TCP_TIMEOUT).map(|_| Self::Tcp(ip)))
     }
 
     fn measure(self) -> Option<f32> {
         match self {
             Self::Ping(ip) => ping::once(ip),
-            Self::Tcp(ip) => ping::tcp(ip, 443, Duration::from_millis(1500)),
+            Self::Tcp(ip) => ping::tcp(ip, 443, ping::TCP_TIMEOUT),
         }
     }
 }
@@ -164,99 +201,154 @@ fn median(mut v: Vec<f32>) -> Option<f32> {
     v.get(v.len() / 2).copied()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Direction {
     mbps: f32,
     ms: Option<f32>,
+    /// The line died, or the user had enough, before the figure had settled.
+    interrupted: bool,
 }
 
-fn run(cx: &Worker<SpeedProgress>, phase: SpeedPhase, trip: Option<RoundTrip>) -> Result<Direction, Error> {
+fn run(
+    cx: &Worker<SpeedProgress>,
+    phase: SpeedPhase,
+    server: &str,
+    trip: Option<RoundTrip>,
+) -> Result<Direction, Error> {
     let meter = Arc::new(Meter::default());
-    let agent = http::agent(Duration::from_secs(60));
+    let agent = http::patient_agent();
+    let mut streams = Vec::new();
     // Not scoped: a stream stuck in a read must not hold up the result.
-    let streams: Vec<_> = (0..STREAMS)
-        .map(|_| {
-            let (meter, agent) = (meter.clone(), agent.clone());
-            thread::spawn(move || {
-                let work = if phase == SpeedPhase::Upload { upload } else { download };
-                if let Err(e) = work(&agent, &meter) {
-                    meter.fail(e);
-                }
-            })
-        })
-        .collect();
-    let trips = {
+    let mut open = |count: usize| {
+        while streams.len() < count {
+            let (meter, agent, server) = (meter.clone(), agent.clone(), server.to_owned());
+            let work = if phase == SpeedPhase::Upload { upload } else { download };
+            streams.push(thread::spawn(move || work(&agent, &server, &meter)));
+        }
+        streams.iter().all(thread::JoinHandle::is_finished)
+    };
+    let (send_ms, all_ms) = std::sync::mpsc::channel();
+    if let Some(trip) = trip {
         let meter = meter.clone();
         thread::spawn(move || {
-            let mut times = Vec::new();
-            while let Some(trip) = trip.filter(|_| !meter.stopped()) {
+            while !meter.stopped() {
                 // Only once the line is full.
-                if meter.first.get().is_some_and(|f| f.elapsed() > WARMUP) {
-                    times.extend(trip.measure());
+                if meter.first.get().is_some_and(|f| f.elapsed() > WARMUP)
+                    && let Some(ms) = trip.measure()
+                {
+                    let _ = send_ms.send(ms);
                 }
                 thread::sleep(Duration::from_millis(150));
             }
-            median(times)
-        })
-    };
+        });
+    }
 
-    let result = watch(cx, phase, &meter, || streams.iter().all(|s| s.is_finished()));
+    let result = watch(cx, phase, &meter, &mut open);
     meter.stop.store(true, Relaxed);
-    // At most one round trip away.
-    let ms = if result.is_ok() { trips.join().ok().flatten() } else { None };
-    result.map(|mbps| Direction { mbps, ms })
+    result.map(|(mbps, interrupted)| Direction { mbps, ms: median(all_ms.try_iter().collect()), interrupted })
 }
 
+/// Follows the meter until the figure has settled. `open` brings the number of
+/// streams up to the given one and tells whether all of them have given up.
 fn watch(
     cx: &Worker<SpeedProgress>,
     phase: SpeedPhase,
     meter: &Meter,
-    all_dead: impl Fn() -> bool,
-) -> Result<f32, Error> {
+    open: &mut dyn FnMut(usize) -> bool,
+) -> Result<(f32, bool), Error> {
     let started = Instant::now();
-    let total_ms = WINDOW.as_millis() as u32;
-    // Certain bytes, and when, at the end of the warm-up.
+    let mut streams = 1;
+    let mut warmup = WARMUP;
+    let mut shortest = SHORTEST;
     let mut warm: Option<(u64, u64)> = None;
-    let mut shown = (Instant::now(), 0);
-    let mut smooth = 0.0;
+    let mut settling = Settling::default();
+    let mut smooth: Option<f32> = None;
+    let mut shown = (0, 0);
     loop {
-        cx.sleep(TICK)?;
-        let elapsed = meter.first.get().map(Instant::elapsed);
-        if all_dead() {
-            // Before the window closed, so there is no steady rate to report.
-            return Err(match meter.failure() {
-                Some(e) if elapsed.is_none() => e,
-                _ => Error::ConnectionLost,
-            });
-        }
-        let Some(elapsed) = elapsed else {
-            if started.elapsed() > FIRST_BYTE {
+        let gave_up = open(streams);
+        let cancelled = cx.sleep(TICK).is_err();
+        let total = meter.read();
+        let Some(elapsed) = meter.first.get().map(Instant::elapsed) else {
+            if cancelled {
+                return Err(Error::Cancelled);
+            }
+            if gave_up || started.elapsed() > FIRST_BYTE {
                 return Err(meter.failure().unwrap_or(Error::NoAnswer));
             }
+            let total_ms = shortest.as_millis() as u32;
             cx.report(SpeedProgress { phase, mbps: 0.0, bytes: 0, elapsed_ms: 0, total_ms });
             continue;
         };
-        let certain = (meter.certain.load(Relaxed), meter.certain_at.load(Relaxed));
-        if warm.is_none() && elapsed >= WARMUP && certain.0 > 0 {
-            warm = Some(certain);
+
+        // Whatever has been measured is worth more than nothing.
+        let figure = steady(warm, total);
+        let silent = elapsed.saturating_sub(Duration::from_micros(total.1)) > SILENCE;
+        if cancelled || gave_up || silent {
+            let why = if cancelled { Error::Cancelled } else { meter.failure().unwrap_or(Error::NoAnswer) };
+            return figure.map(|f| (f, true)).ok_or(why);
         }
 
-        let moving = meter.moving.load(Relaxed);
-        let now = mbps(moving - shown.1, shown.0.elapsed());
-        shown = (Instant::now(), moving);
-        smooth = if smooth == 0.0 { now } else { smooth * 0.7 + now * 0.3 };
-        let elapsed_ms = (elapsed.as_millis() as u32).min(total_ms);
-        cx.report(SpeedProgress { phase, mbps: smooth, bytes: moving, elapsed_ms, total_ms });
+        if warm.is_none() && elapsed >= warmup && total.0 > 0 {
+            warm = Some(total);
+        }
+        if streams == 1 && elapsed < SHORTEST && figure.is_some_and(|f| f > FAST_MBPS) {
+            streams = STREAMS;
+            // The new ones need their own run-up.
+            warmup = warmup.max(elapsed + Duration::from_millis(800));
+            shortest = shortest.max(elapsed + Duration::from_secs(5));
+            warm = None;
+        }
 
-        if elapsed >= WINDOW {
-            return steady(warm.unwrap_or((0, 0)), certain).ok_or(Error::ConnectionLost);
+        if total.1 > shown.1 {
+            let now = mbps(total.0 - shown.0, Duration::from_micros(total.1 - shown.1));
+            smooth = Some(smooth.map_or(now, |s| s * 0.7 + now * 0.3));
+            shown = total;
+        }
+        // A slow line gets the time it needs, and the bar should not claim otherwise.
+        let end = if elapsed < shortest { shortest } else { (elapsed + Duration::from_secs(2)).min(LONGEST) };
+        cx.report(SpeedProgress {
+            phase,
+            mbps: smooth.unwrap_or(0.0),
+            bytes: total.0,
+            elapsed_ms: elapsed.as_millis() as u32,
+            total_ms: end.as_millis() as u32,
+        });
+
+        if let Some(f) = figure
+            && (elapsed >= LONGEST || settling.done(elapsed, f) && elapsed >= shortest)
+        {
+            return Ok((f, false));
         }
     }
 }
 
-/// The rate between two moments, each given as (bytes so far, microseconds).
-fn steady(from: (u64, u64), to: (u64, u64)) -> Option<f32> {
-    let (bytes, micros) = (to.0.checked_sub(from.0)?, to.1.checked_sub(from.1)?);
-    (bytes > 0 && micros > 0).then(|| mbps(bytes, Duration::from_micros(micros)))
+/// Mb/s from the end of the warm-up on, or from the start if nothing came since.
+fn steady(warm: Option<(u64, u64)>, total: (u64, u64)) -> Option<f32> {
+    let rate = |from: (u64, u64)| {
+        let (bytes, micros) = (total.0.checked_sub(from.0)?, total.1.checked_sub(from.1)?);
+        (bytes > 0 && micros > 0).then(|| mbps(bytes, Duration::from_micros(micros)))
+    };
+    warm.and_then(rate).or_else(|| rate((0, 0)))
+}
+
+/// Tells when the figure stopped moving: within 5% over three seconds.
+#[derive(Default)]
+struct Settling {
+    second: u64,
+    last: Vec<f32>,
+}
+
+impl Settling {
+    fn done(&mut self, elapsed: Duration, figure: f32) -> bool {
+        if elapsed.as_secs() > self.second {
+            self.second = elapsed.as_secs();
+            self.last.push(figure);
+        }
+        let recent = &self.last[self.last.len().saturating_sub(4)..];
+        let (low, high) = recent.iter().fold((f32::MAX, 0f32), |(l, h), v| (l.min(*v), h.max(*v)));
+        // A fast line moves so much in a second that its figure is good as it is.
+        recent.len() == 4 && high - low <= high * 0.05 || figure > 20.0
+    }
 }
 
 /// The usual scale for delay under load.
@@ -272,24 +364,41 @@ fn grade(extra_ms: f32) -> Grade {
 }
 
 pub fn test(cx: &Worker<SpeedProgress>) -> Result<SpeedResult, Error> {
-    let trip = RoundTrip::choose();
+    test_against(cx, http::SPEED_SERVER, RoundTrip::choose()).map_err(|e| match e {
+        // "Slow" and "gone" are different answers.
+        Error::NoAnswer | Error::ConnectionLost if !crate::diagnose::online() => Error::Offline,
+        e => e,
+    })
+}
+
+fn test_against(
+    cx: &Worker<SpeedProgress>,
+    server: &str,
+    trip: Option<RoundTrip>,
+) -> Result<SpeedResult, Error> {
     let mut idle = Vec::new();
-    for i in 0..IDLE_SAMPLES {
-        let elapsed_ms = i * 100;
+    for i in 0..trip.map_or(0, |_| IDLE_SAMPLES) {
         let total_ms = IDLE_SAMPLES * 100;
-        cx.report(SpeedProgress { phase: SpeedPhase::Latency, mbps: 0.0, bytes: 0, elapsed_ms, total_ms });
+        cx.report(SpeedProgress {
+            phase: SpeedPhase::Latency,
+            mbps: 0.0,
+            bytes: 0,
+            elapsed_ms: i * 100,
+            total_ms,
+        });
         idle.extend(trip.and_then(RoundTrip::measure));
         cx.sleep(TICK)?;
+        // On a very slow line a few have to do.
+        if idle.iter().sum::<f32>() > 6_000.0 {
+            break;
+        }
     }
     let idle_ms = median(idle);
 
-    let down = run(cx, SpeedPhase::Download, trip)?;
-    let up = match run(cx, SpeedPhase::Upload, trip) {
-        Err(Error::Cancelled) => return Err(Error::Cancelled),
-        // The download figure stands on its own.
-        up => up.ok(),
-    };
-    let upload_ms = up.as_ref().and_then(|u| u.ms);
+    let down = run(cx, SpeedPhase::Download, server, trip)?;
+    // Stopping or losing the line now does not take the download figure away.
+    let up = if cx.cancel.is_cancelled() { None } else { run(cx, SpeedPhase::Upload, server, trip).ok() };
+    let upload_ms = up.and_then(|u| u.ms);
     let loaded = down.ms.into_iter().chain(upload_ms).reduce(f32::max);
     let bufferbloat_ms = loaded.zip(idle_ms).map(|(l, i)| (l - i).max(0.0));
     Ok(SpeedResult {
@@ -301,18 +410,24 @@ pub fn test(cx: &Worker<SpeedProgress>) -> Result<SpeedResult, Error> {
         upload_ms,
         bufferbloat_ms,
         grade: bufferbloat_ms.map(grade),
+        interrupted: down.interrupted || up.is_none_or(|u| u.interrupted),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        job::{block_on, spawn},
+        slow_server::{Line, SlowServer},
+    };
 
     #[test]
     fn rate_leaves_out_the_warm_up() {
         // 1 MB in the first 1.2 s, then 12.5 MB in one second: 100 Mb/s.
-        assert_eq!(steady((1_000_000, 1_200_000), (13_500_000, 2_200_000)), Some(100.0));
-        assert_eq!(steady((1, 1), (1, 1)), None);
+        assert_eq!(steady(Some((1_000_000, 1_200_000)), (13_500_000, 2_200_000)), Some(100.0));
+        assert_eq!(steady(Some((1_000_000, 1_000_000)), (1_000_000, 1_000_000)), Some(8.0), "nothing since");
+        assert_eq!(steady(None, (0, 0)), None);
     }
 
     #[test]
@@ -324,27 +439,101 @@ mod tests {
         }
     }
 
-    fn watched(prepare: impl FnOnce(&Meter), dead: bool) -> Result<f32, Error> {
-        let meter = Arc::new(Meter::default());
-        prepare(&meter);
-        crate::job::block_on(crate::job::spawn("t", move |cx| {
-            watch(cx, SpeedPhase::Download, &meter, || dead)
-        }))
+    fn measure(line: Line) -> (Result<SpeedResult, Error>, Duration) {
+        let server = SlowServer::start(line);
+        let started = Instant::now();
+        let url = server.url();
+        let result = block_on(spawn("t", move |cx| test_against(cx, &url, None)));
+        (result, started.elapsed())
+    }
+
+    fn close(measured: f32, real: f32, tolerance: f32) -> bool {
+        (measured - real).abs() <= real * tolerance
+    }
+
+    /// Prints the figures of the report.
+    #[test]
+    fn is_right_from_a_twentieth_of_a_megabit_to_a_hundred() {
+        thread::scope(|s| {
+            for mbps in [0.05, 0.1, 1.0, 100.0] {
+                s.spawn(move || {
+                    // The slower the line, the longer its round trips.
+                    let delay = Duration::from_millis(if mbps < 1.0 { 600 } else { 20 });
+                    let (r, took) = measure(Line { mbps, delay, ..Line::default() });
+                    let r = r.unwrap();
+                    let up = r.upload_mbps.unwrap();
+                    println!(
+                        "set {mbps} Mb/s: down {:.3}, up {up:.3}, in {:.0} s",
+                        r.download_mbps,
+                        took.as_secs_f32()
+                    );
+                    assert!(close(r.download_mbps, mbps, 0.12), "down {} for {mbps}", r.download_mbps);
+                    // Waiting for the answer costs a round trip per piece, as on any real line.
+                    assert!(up < mbps * 1.1 && up > mbps * 0.6, "up {up} for {mbps}");
+                    assert!(!r.interrupted);
+                });
+            }
+        });
     }
 
     #[test]
-    fn a_dead_connection_is_an_error_and_not_a_speed() {
-        let refused = |m: &Meter| m.fail(Error::TooManyRequests);
-        assert_eq!(watched(refused, true), Err(Error::TooManyRequests));
-        let dropped = |m: &Meter| {
-            m.add_certain(1_000_000);
-            m.fail(Error::NoAnswer);
+    fn survives_pauses_and_broken_connections() {
+        let line = Line {
+            mbps: 0.5,
+            delay: Duration::from_millis(300),
+            pause: Some((Duration::from_secs(3), Duration::from_secs(2))),
+            drop_after: Some(120_000),
         };
-        assert_eq!(watched(dropped, true), Err(Error::ConnectionLost));
+        let (r, took) = measure(line);
+        let r = r.unwrap();
+        println!(
+            "0.5 Mb/s, silent 2 s of every 5, cut every 120 kB: down {:.3}, up {:?}, in {took:.0?}",
+            r.download_mbps, r.upload_mbps
+        );
+        // Three fifths of the time is what is left of it.
+        assert!((0.15..=0.5).contains(&r.download_mbps), "{}", r.download_mbps);
+        assert!(r.upload_mbps.is_some_and(|u| (0.05..=0.5).contains(&u)));
     }
 
     #[test]
-    fn nothing_arriving_after_the_warm_up_is_an_error() {
-        assert_eq!(watched(|m| m.add_certain(1_000), false), Err(Error::ConnectionLost));
+    fn stopping_keeps_what_was_measured() {
+        let server = SlowServer::start(Line { mbps: 5.0, ..Line::default() });
+        let url = server.url();
+        let job = spawn("t", move |cx| test_against(cx, &url, None));
+        let (progress, stop) = (job.progress(), job.canceller());
+        while let Ok(p) = progress.recv_blocking() {
+            if p.elapsed_ms > 2_500 {
+                stop.cancel();
+                break;
+            }
+        }
+        let r = block_on(job).unwrap();
+        assert!(r.interrupted && r.upload_mbps.is_none());
+        assert!(close(r.download_mbps, 5.0, 0.25), "{}", r.download_mbps);
+    }
+
+    #[test]
+    fn a_line_that_dies_keeps_its_figure_too() {
+        let meter = Meter::default();
+        meter.add(1);
+        thread::sleep(Duration::from_millis(100));
+        meter.add(125_000);
+        meter.fail(Error::ConnectionLost);
+        let r = block_on(spawn("t", move |cx| watch(cx, SpeedPhase::Download, &meter, &mut |_| true)));
+        let (mbps, interrupted) = r.unwrap();
+        assert!(interrupted && close(mbps, 10.0, 0.2), "{mbps}");
+    }
+
+    #[test]
+    fn a_refusal_and_a_dead_server_are_errors() {
+        let refused = Meter::default();
+        refused.fail(Error::TooManyRequests);
+        let r = block_on(spawn("t", move |cx| watch(cx, SpeedPhase::Download, &refused, &mut |_| true)));
+        assert_eq!(r, Err(Error::TooManyRequests));
+
+        // Nobody listens on this port any more.
+        let url = SlowServer::start(Line::default()).url();
+        let r = block_on(spawn("t", move |cx| test_against(cx, &url, None)));
+        assert!(matches!(r, Err(Error::NoAnswer | Error::ConnectionLost)), "{r:?}");
     }
 }

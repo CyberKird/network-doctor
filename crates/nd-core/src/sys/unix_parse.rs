@@ -149,7 +149,7 @@ pub fn echo(out: &str) -> Echo {
             // "From 10.0.0.1 icmp_seq=1 ..." or "92 bytes from 10.0.0.1: ..."
             let from = line.split_whitespace().skip_while(|w| !w.eq_ignore_ascii_case("from")).nth(1);
             if let Some(ip) = from.and_then(|w| w.trim_end_matches(':').parse().ok()) {
-                return Echo::Expired(ip);
+                return Echo::Expired(ip, 0.0);
             }
         }
     }
@@ -378,9 +378,12 @@ mod tests {
             ("16 bytes from 2606:4700:4700::1111, icmp_seq=0 hlim=57 time=17.204 ms", Echo::Reply(17.204)),
             (
                 "From 178.202.253.252 icmp_seq=1 Time to live exceeded",
-                Echo::Expired("178.202.253.252".parse().unwrap()),
+                Echo::Expired("178.202.253.252".parse().unwrap(), 0.0),
             ),
-            ("92 bytes from 10.0.0.1: Time to live exceeded", Echo::Expired("10.0.0.1".parse().unwrap())),
+            (
+                "92 bytes from 10.0.0.1: Time to live exceeded",
+                Echo::Expired("10.0.0.1".parse().unwrap(), 0.0),
+            ),
             ("From 192.168.0.137 icmp_seq=1 Destination Host Unreachable", Echo::Lost),
             ("1 packets transmitted, 0 received, 100% packet loss, time 0ms", Echo::Lost),
             ("rtt min/avg/max/mdev = 16.361/17.208/18.055/0.847 ms", Echo::Lost),

@@ -110,11 +110,12 @@ pub(crate) fn pick_route(routes: impl IntoIterator<Item = Route>) -> Option<Rout
 pub enum Echo {
     Reply(f32),
     /// A router on the way answered instead, because the hop limit ran out.
-    Expired(IpAddr),
+    Expired(IpAddr, f32),
     Lost,
 }
 
-pub const PING_TIMEOUT: Duration = Duration::from_millis(1500);
+/// Answers after four seconds happen on overloaded lines. They are slow, not lost.
+pub const PING_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[cfg(test)]
 mod tests {

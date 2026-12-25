@@ -268,6 +268,7 @@ impl Demo {
                 upload_ms: Some(52.0),
                 bufferbloat_ms: Some(38.0),
                 grade: Some(Grade::B),
+                interrupted: false,
             })
         })
     }

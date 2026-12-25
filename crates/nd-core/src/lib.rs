@@ -17,6 +17,8 @@ mod monitor;
 mod ping;
 mod repair;
 mod secret;
+#[cfg(test)]
+mod slow_server;
 mod speed;
 mod store;
 mod sys;

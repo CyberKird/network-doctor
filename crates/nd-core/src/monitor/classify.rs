@@ -40,8 +40,11 @@ pub fn classify(f: &Facts) -> MonitorState {
     }
 
     // Only when traffic flows. Otherwise DNS is a victim of the outage, not its cause.
-    let fails = |ms: Option<f32>| ms.is_none_or(|ms| ms > DNS_LIMIT_MS);
-    if f.router_has_dns && fails(f.dns_router) && !fails(f.dns_public) {
+    // On an overloaded line every answer is late; the router is only to blame when it is much worse.
+    if f.router_has_dns
+        && let Some(public) = f.dns_public.filter(|ms| *ms <= DNS_LIMIT_MS)
+        && f.dns_router.is_none_or(|ms| ms > DNS_LIMIT_MS.max(public * 3.0))
+    {
         return Dns;
     }
 
@@ -211,6 +214,13 @@ mod tests {
     fn a_router_without_dns_is_not_blamed_for_it() {
         let f = Facts { router_has_dns: false, ..facts(true, 0.0, 0.0, 0.0, 400.0, 500.0, -1.0, 90.0) };
         assert_eq!(classify(&f), MonitorState::Ok);
+    }
+
+    #[test]
+    fn a_line_on_its_knees_is_slow_and_not_dead() {
+        // Every answer takes seconds, but every answer comes.
+        let f = facts(true, 0.0, 0.0, 0.0, 0.1, 0.1, 4101.1, 1900.0);
+        assert_eq!(classify(&f), MonitorState::Slow);
     }
 
     #[test]

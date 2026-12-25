@@ -21,9 +21,9 @@ use crate::{
     Cancel, diagnose, dns,
     engine::Core,
     http,
-    ping::{Stats, any_tcp, ping},
+    ping::{Stats, any, echoes, ping, tcp_attempt},
     store::Home,
-    sys::{self, Echo, PING_TIMEOUT, Route},
+    sys::{self, Echo, Route},
     types::*,
 };
 
@@ -265,11 +265,10 @@ impl<'a> Monitor<'a> {
         });
 
         // Only asked when the cheap signs are missing.
-        let v4_tcp = !v4.answered()
-            && gateway.is_some()
-            && any_tcp(&dns::PUBLIC_V4.map(|ip| (ip, 443)), Duration::from_millis(2500));
+        let v4_tcp =
+            !v4.answered() && gateway.is_some() && any(dns::PUBLIC_V4.map(|ip| tcp_attempt(ip, 443)));
         let router_reachable =
-            router.answered() || v4_tcp || route.is_some_and(|r| diagnose::router_present(&r));
+            router.answered() || v4_tcp || route.is_some_and(|r| diagnose::router_present(r));
 
         let partly_lost = |s: &Stats| s.lost > 0 && !(v4_tcp && !s.answered());
         let losing = partly_lost(&v4) || v6.as_ref().is_some_and(|s| s.answered() && s.lost > 0);
@@ -285,11 +284,7 @@ impl<'a> Monitor<'a> {
 
         let name = NAMES[self.names % NAMES.len()];
         self.names += 1;
-        // Twice, because one lost packet is not a dead server.
-        let ask = |server: IpAddr| {
-            let limit = Duration::from_millis(2100);
-            dns::ask(server, name, limit).or_else(|| dns::ask(server, name, limit))
-        };
+        let ask = |server: IpAddr| dns::ask(server, name, dns::PATIENCE);
         let (dns_router_ms, dns_public_ms) = thread::scope(|s| {
             let public = s.spawn(|| gateway.and_then(|_| ask(dns::PUBLIC_V4[0])));
             (gateway.filter(|_| home).and_then(|g| ask(g.into())), public.join().ok().flatten())
@@ -394,18 +389,26 @@ impl<'a> Monitor<'a> {
     /// Hops 2 and 3 on the way out, found by letting packets run out of hops there.
     fn measure_hops(&mut self) {
         self.hops_at = Some(Instant::now());
-        for number in [2, 3] {
-            let mut address = None;
-            let mut times = Vec::new();
-            for _ in 0..2 {
-                let started = Instant::now();
-                if let Echo::Expired(IpAddr::V4(ip)) =
-                    sys::echo(dns::PUBLIC_V4[0], Some(number), PING_TIMEOUT)
-                {
-                    address = Some(ip);
-                    times.push(started.elapsed().as_secs_f32() * 1000.0);
-                }
-            }
+        let cancel = &self.cancel;
+        let found = thread::scope(|s| {
+            [2, 3]
+                .map(|n| {
+                    (
+                        n,
+                        s.spawn(move || {
+                            echoes(dns::PUBLIC_V4[0], Some(n), 2, Duration::from_millis(200), cancel)
+                        }),
+                    )
+                })
+                .map(|(n, t)| (n, t.join().unwrap_or_default()))
+        });
+        for (number, answers) in found {
+            let times: Vec<_> = answers
+                .iter()
+                .filter_map(|e| if let Echo::Expired(ip, ms) = e { Some((*ip, *ms)) } else { None })
+                .collect();
+            let address =
+                times.iter().find_map(|(ip, _)| if let IpAddr::V4(v4) = ip { Some(*v4) } else { None });
             let known = self.hops.iter().position(|h| h.number == number);
             // One that never answered has nothing to say when it stays silent.
             let Some(address) = address.or(known.map(|i| self.hops[i].address)) else { continue };
@@ -413,7 +416,7 @@ impl<'a> Monitor<'a> {
                 number,
                 address,
                 loss_pct: 100.0 - 50.0 * times.len() as f32,
-                ms: times.iter().copied().reduce(f32::min),
+                ms: times.iter().map(|t| t.1).reduce(f32::min),
             };
             match known {
                 Some(i) => self.hops[i] = hop,
@@ -461,13 +464,17 @@ impl<'a> Monitor<'a> {
             let mut probe = |bytes| {
                 let t = http::probe(stack == 1, bytes, &self.cancel);
                 self.spent.1 += t.bytes;
-                t.mbps
+                t
             };
-            let mut mbps = probe(SMALL_PROBE);
+            let small = probe(SMALL_PROBE);
+            let mut mbps = small.mbps;
             let confirm = Limits::learn(self.recent[stack].make_contiguous()).confirm;
             if mbps.is_some_and(|m| m < confirm) {
                 kind = ProbeKind::Confirmed;
-                mbps = probe(LARGE_PROBE).or(mbps);
+                // On a line this slow the small one ran long enough to be sure.
+                if small.time < http::PROBE_LIMIT / 2 {
+                    mbps = probe(LARGE_PROBE).mbps.or(mbps);
+                }
             }
             if let Some(m) = mbps {
                 push(&mut self.recent[stack], m);

@@ -176,6 +176,10 @@ pub fn router_mac(route: &Route) -> Option<Mac> {
     line.split_whitespace().find_map(parse::parse_mac).filter(|m| m.0 != [0; 6])
 }
 
+pub fn router_on_wire(route: &Route) -> bool {
+    router_mac(route).is_some()
+}
+
 pub fn dns_servers() -> Vec<IpAddr> {
     if MACOS {
         return parse::name_servers(&stdout("scutil", &["--dns"]));
@@ -212,8 +216,12 @@ pub fn echo(to: IpAddr, hop_limit: Option<u8>, timeout: Duration) -> Echo {
         }
     }
     args.push(&target);
-    output(program, &args, timeout + Duration::from_millis(500))
-        .map_or(Echo::Lost, |o| parse::echo(&o.stdout))
+    let started = Instant::now();
+    match output(program, &args, timeout + Duration::from_millis(500)).map(|o| parse::echo(&o.stdout)) {
+        // The tool does not say how long that took.
+        Some(Echo::Expired(ip, _)) => Echo::Expired(ip, started.elapsed().as_secs_f32() * 1000.0),
+        other => other.unwrap_or(Echo::Lost),
+    }
 }
 
 /// Stops calling back once dropped.

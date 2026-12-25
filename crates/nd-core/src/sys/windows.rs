@@ -251,6 +251,17 @@ pub fn router_mac(route: &Route) -> Option<Mac> {
     }
 }
 
+/// Asks the network, not the table of known neighbours: that one still lists a
+/// router that was unplugged a minute ago.
+pub fn router_on_wire(route: &Route) -> bool {
+    unsafe {
+        let mut row: MIB_IPNET_ROW2 = zeroed();
+        row.Address = to_sockaddr(route.gateway.into());
+        row.InterfaceIndex = route.iface;
+        ResolveIpNetEntry2(&mut row, null()) == NO_ERROR && row.PhysicalAddressLength > 0
+    }
+}
+
 struct IcmpHandle(HANDLE);
 
 impl Drop for IcmpHandle {
@@ -329,7 +340,7 @@ pub fn echo(to: IpAddr, hop_limit: Option<u8>, timeout: Duration) -> Echo {
         // The system rounds down to whole milliseconds; our own clock adds the rest,
         // within the millisecond so that a busy computer cannot distort it.
         (_, IP_SUCCESS) => Echo::Reply(measured.clamp(rtt as f32, rtt as f32 + 1.0)),
-        (_, IP_TTL_EXPIRED_TRANSIT) => Echo::Expired(from),
+        (_, IP_TTL_EXPIRED_TRANSIT) => Echo::Expired(from, measured),
         _ => Echo::Lost,
     }
 }

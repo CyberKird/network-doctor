@@ -1,12 +1,7 @@
 //! New versions from the project's GitHub releases. The manifest, `latest.yml`,
 //! is the one the Electron version already reads.
 
-use std::{
-    fs,
-    io::{Read, Write},
-    path::PathBuf,
-    time::Duration,
-};
+use std::{fs, io::Write, path::PathBuf};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 
@@ -85,7 +80,7 @@ fn manifest(version: Option<&str>) -> Result<Manifest, Error> {
         None => format!("{REPOSITORY}/releases/latest/download/{MANIFEST}"),
         Some(v) => format!("{REPOSITORY}/releases/download/v{v}/{MANIFEST}"),
     };
-    let response = http::agent(Duration::from_secs(20)).get(url).call().map_err(|e| http::failure(&e))?;
+    let response = http::patient_agent().get(url).call().map_err(|e| http::failure(&e))?;
     if response.status() != 200 {
         log::line("update", &format!("manifest: HTTP {}", response.status()));
         return Err(Error::ServerError);
@@ -142,28 +137,23 @@ fn fetch(
     to: &PathBuf,
     expected: &[u8],
 ) -> Result<(), Error> {
-    let response = http::agent(Duration::from_secs(1800)).get(url).call().map_err(|e| http::failure(&e))?;
+    let response = http::patient_agent().get(url).call().map_err(|e| http::failure(&e))?;
     if response.status() != 200 {
         return Err(Error::ServerError);
     }
     let total = asset.size.or(response.body().content_length()).unwrap_or(0);
-    let mut body = response.into_body().into_reader();
+    // However long it takes: at 0.1 Mb/s that is a quarter of an hour.
+    let body = http::Pieces::of(response);
     let mut file = fs::File::create(to).map_err(|_| Error::Disk)?;
     let mut hash = ring::digest::Context::new(&ring::digest::SHA512);
-    let mut buffer = vec![0; 64 * 1024];
     let (mut received, mut shown) = (0u64, None);
-    loop {
-        cx.check()?;
-        let n = body.read(&mut buffer).map_err(|_| Error::ConnectionLost)?;
-        if n == 0 {
-            break;
-        }
-        received += n as u64;
+    while let Some(piece) = body.next(&cx.cancel, None)? {
+        received += piece.len() as u64;
         if received > MAX_SIZE {
             return Err(Error::ServerError);
         }
-        hash.update(&buffer[..n]);
-        file.write_all(&buffer[..n]).map_err(|_| Error::Disk)?;
+        hash.update(&piece);
+        file.write_all(&piece).map_err(|_| Error::Disk)?;
         let percent = (received * 100).checked_div(total).unwrap_or(0).min(100) as u8;
         if shown != Some(percent) {
             shown = Some(percent);

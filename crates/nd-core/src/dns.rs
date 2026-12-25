@@ -2,6 +2,7 @@
 //! minutes after DNS has died, so its word alone proves nothing.
 
 use std::{
+    io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket},
     sync::{
         atomic::{AtomicU16, Ordering},
@@ -60,6 +61,12 @@ fn is_answer(id: u16, packet: &[u8]) -> bool {
         && matches!(packet[3] & 0x0f, 0 | 3)
 }
 
+const REPEAT: Duration = Duration::from_secs(2);
+/// Overloaded lines answer after four seconds and more.
+pub const PATIENCE: Duration = Duration::from_secs(6);
+/// A lookup by the system can take several questions.
+const LOOKUP: Duration = Duration::from_secs(12);
+
 /// Asks one server directly. The answer time in ms, or None if it gave none.
 pub fn ask(server: IpAddr, name: &str, timeout: Duration) -> Option<f32> {
     static NEXT: AtomicU16 = AtomicU16::new(1);
@@ -70,51 +77,76 @@ pub fn ask(server: IpAddr, name: &str, timeout: Duration) -> Option<f32> {
     };
     let socket = UdpSocket::bind(any).ok()?;
     socket.connect((server, 53)).ok()?;
+    let question = question(id, name);
     let started = Instant::now();
-    socket.send(&question(id, name)).ok()?;
     let mut packet = [0; 512];
-    loop {
-        let left = timeout.checked_sub(started.elapsed()).filter(|t| !t.is_zero())?;
-        socket.set_read_timeout(Some(left)).ok()?;
-        // An error here can be "port unreachable": nobody listens, so waiting is pointless.
-        let n = socket.recv(&mut packet).ok()?;
-        if is_answer(id, &packet[..n]) {
-            return Some(started.elapsed().as_secs_f32() * 1000.0);
+    let mut sent = 0;
+    while started.elapsed() < timeout {
+        // Packets get lost, and nobody sends this one again for us.
+        if started.elapsed() >= REPEAT * sent {
+            socket.send(&question).ok()?;
+            sent += 1;
         }
-        if n >= 12 && packet[..2] == id.to_be_bytes() {
-            return None;
+        let wait =
+            (REPEAT * sent).min(timeout).saturating_sub(started.elapsed()).max(Duration::from_millis(1));
+        socket.set_read_timeout(Some(wait)).ok()?;
+        match socket.recv(&mut packet) {
+            Ok(n) if is_answer(id, &packet[..n]) => return Some(started.elapsed().as_secs_f32() * 1000.0),
+            // The server answered that it cannot.
+            Ok(n) if n >= 12 && packet[..2] == id.to_be_bytes() => return None,
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+            // "Port unreachable": nobody listens there.
+            Err(_) => return None,
         }
     }
+    None
 }
 
-/// Looks a name up the way every program does, cache included.
-pub fn resolve(name: &str, timeout: Duration) -> Option<IpAddr> {
-    let (tx, rx) = mpsc::channel();
+/// Looks a name up the way every program does, cache included. Stops waiting
+/// when `give_up` says so.
+pub fn resolve(name: &str, give_up: &dyn Fn() -> bool) -> Option<IpAddr> {
     let target = (name.to_owned(), 0u16);
     // The system call cannot be interrupted, so it may outlive our patience.
-    thread::spawn(move || {
-        let _ = tx.send(target.to_socket_addrs().ok().and_then(|mut a| a.next()));
-    });
-    rx.recv_timeout(timeout).ok().flatten().map(|a| a.ip())
+    let first = move || target.to_socket_addrs().ok().and_then(|mut a| a.next()).map(|a| a.ip());
+    first_of([Box::new(first) as Box<dyn FnOnce() -> _ + Send>], give_up)
+}
+
+/// The first result that is there, within the time a lookup may take.
+fn first_of<T: Send + 'static>(
+    attempts: impl IntoIterator<Item = Box<dyn FnOnce() -> Option<T> + Send>>,
+    give_up: &dyn Fn() -> bool,
+) -> Option<T> {
+    let (tx, rx) = mpsc::channel();
+    for attempt in attempts {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(attempt());
+        });
+    }
+    drop(tx);
+    let end = Instant::now() + LOOKUP;
+    while Instant::now() < end && !give_up() {
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(Some(result)) => return Some(result),
+            Ok(None) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+        }
+    }
+    None
 }
 
 /// Whether names resolve right now, past every cache: nobody ever asked for
 /// these names, and their domains answer for any subdomain.
-pub fn works() -> bool {
+pub fn works(give_up: &dyn Fn() -> bool) -> bool {
     let fresh = format!("nd-{:x}", jiff::Timestamp::now().as_nanosecond());
-    let (tx, rx) = mpsc::channel();
-    for domain in ["github.io", "netlify.app"] {
-        let (tx, name) = (tx.clone(), format!("{fresh}.{domain}"));
-        thread::spawn(move || {
-            let _ = tx.send(resolve(&name, Duration::from_secs(6)).is_some());
-        });
-    }
+    let lookup = |domain: &str| {
+        let target = (format!("{fresh}.{domain}"), 0u16);
+        Box::new(move || target.to_socket_addrs().ok()?.next().map(|_| ())) as Box<dyn FnOnce() -> _ + Send>
+    };
     // For networks that block both domains: the servers in use, asked directly.
-    thread::spawn(move || {
-        let server = sys::dns_servers().into_iter().next();
-        let _ = tx.send(server.is_some_and(|s| ask(s, NAMES[0], Duration::from_secs(3)).is_some()));
-    });
-    rx.into_iter().any(|ok| ok)
+    let direct = || ask(sys::dns_servers().into_iter().next()?, NAMES[0], PATIENCE).map(|_| ());
+    first_of([lookup("github.io"), lookup("netlify.app"), Box::new(direct)], give_up).is_some()
 }
 
 /// Missing answers count as infinitely slow, so a server that mostly fails has no figure.
@@ -144,7 +176,7 @@ pub fn benchmark(cx: &Worker<DnsRow>) -> Result<Vec<DnsRow>, Error> {
                         if cx.cancel.is_cancelled() || times == [None, None] {
                             break;
                         }
-                        times.push(ask(server, name, Duration::from_secs(2)));
+                        times.push(ask(server, name, PATIENCE));
                     }
                     let row =
                         DnsRow { provider, server, ms: median(times), current: Some(server) == current };

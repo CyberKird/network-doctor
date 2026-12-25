@@ -21,6 +21,14 @@ mod system {
 
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const NAME: &str = "Network Doctor";
+    /// Where Task Manager notes what the user switched off there. An odd first
+    /// byte means off; the entry above stays as it was.
+    const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    fn switched_off() -> bool {
+        let note = CURRENT_USER.open(APPROVED).and_then(|k| k.get_value(NAME));
+        note.is_ok_and(|v| v.first().is_some_and(|b| b & 1 == 1))
+    }
 
     pub fn command(exe: &Path) -> String {
         format!("\"{}\" {ARGUMENT}", exe.display())
@@ -29,12 +37,16 @@ mod system {
     /// Only an entry for this very program counts; one left by another copy starts that copy.
     pub fn enabled() -> bool {
         let entry = CURRENT_USER.open(RUN).and_then(|k| k.get_string(NAME));
-        exe().is_ok_and(|e| entry.is_ok_and(|v| v.eq_ignore_ascii_case(&command(&e))))
+        !switched_off() && exe().is_ok_and(|e| entry.is_ok_and(|v| v.eq_ignore_ascii_case(&command(&e))))
     }
 
     pub fn set(on: bool) -> io::Result<()> {
         let key = CURRENT_USER.create(RUN).map_err(io::Error::from)?;
         if on {
+            if switched_off() {
+                let approved = CURRENT_USER.options().read().write().open(APPROVED);
+                approved.and_then(|k| k.remove_value(NAME)).map_err(io::Error::from)?;
+            }
             key.set_string(NAME, command(&exe()?)).map_err(Into::into)
         } else if key.get_string(NAME).is_ok() {
             key.remove_value(NAME).map_err(Into::into)

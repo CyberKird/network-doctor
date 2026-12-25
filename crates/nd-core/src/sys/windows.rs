@@ -1,6 +1,6 @@
 use std::{
     ffi::c_void,
-    mem::{size_of, zeroed},
+    mem::zeroed,
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
     path::PathBuf,
     process::Command,
@@ -41,11 +41,6 @@ pub fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
-}
-
-pub fn from_wide(s: &[u16]) -> String {
-    let end = s.iter().position(|&c| c == 0).unwrap_or(s.len());
-    String::from_utf16_lossy(&s[..end])
 }
 
 /// # Safety
@@ -396,28 +391,19 @@ pub fn decimal_comma() -> bool {
     sign[0] == u16::from(b',')
 }
 
+/// Asked by membership: a token can call itself elevated with the group
+/// administrators switched off in it, and then it has no rights to repair anything.
 pub fn is_admin() -> bool {
-    use windows_sys::Win32::{
-        Foundation::CloseHandle,
-        Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
-        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    use windows_sys::Win32::Security::{
+        CheckTokenMembership, CreateWellKnownSid, SECURITY_MAX_SID_SIZE, WinBuiltinAdministratorsSid,
     };
+    let mut sid = [0u32; (SECURITY_MAX_SID_SIZE as usize).div_ceil(4)];
+    let mut size = size_of_val(&sid) as u32;
+    let mut member = 0;
     unsafe {
-        let mut token = null_mut();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
-            return false;
-        }
-        let mut elevation: TOKEN_ELEVATION = zeroed();
-        let mut size = 0;
-        let ok = GetTokenInformation(
-            token,
-            TokenElevation,
-            (&raw mut elevation).cast(),
-            size_of::<TOKEN_ELEVATION>() as u32,
-            &mut size,
-        );
-        CloseHandle(token);
-        ok != 0 && elevation.TokenIsElevated != 0
+        CreateWellKnownSid(WinBuiltinAdministratorsSid, null_mut(), sid.as_mut_ptr().cast(), &mut size) != 0
+            && CheckTokenMembership(null_mut(), sid.as_mut_ptr().cast(), &mut member) != 0
+            && member != 0
     }
 }
 

@@ -92,19 +92,58 @@ fn lenient<T: Default + Serialize + DeserializeOwned>(text: &str) -> Option<T> {
         return None;
     };
     let mut base = serde_json::to_value(T::default()).ok()?;
+    merge(&mut base, &mut Vec::new(), given, &|v| T::deserialize(v).is_ok());
+    serde_json::from_value(base).ok()
+}
+
+/// Puts each value of `given` at `path` in `root` if the whole stays valid. Of
+/// one that does not fit, the parts that do are still taken.
+fn merge(
+    root: &mut Value,
+    path: &mut Vec<String>,
+    given: serde_json::Map<String, Value>,
+    valid: &dyn Fn(&Value) -> bool,
+) {
+    fn at<'a>(root: &'a mut Value, path: &[String]) -> Option<&'a mut serde_json::Map<String, Value>> {
+        path.iter().try_fold(root, |v, key| v.get_mut(key))?.as_object_mut()
+    }
     for (key, value) in given {
-        let mut attempt = base.clone();
-        attempt[&key] = value;
-        if serde_json::from_value::<T>(attempt.clone()).is_ok() {
-            base = attempt;
+        let Some(place) = at(root, path) else { return };
+        let before = place.insert(key.clone(), value.clone());
+        if valid(root) {
+            continue;
+        }
+        let inside = before.as_ref().is_some_and(Value::is_object);
+        let Some(place) = at(root, path) else { return };
+        match before {
+            Some(v) => place.insert(key.clone(), v),
+            None => place.remove(&key),
+        };
+        if let (true, Value::Object(parts)) = (inside, value) {
+            path.push(key);
+            merge(root, path, parts, valid);
+            path.pop();
         }
     }
-    serde_json::from_value(base).ok()
+}
+
+/// An antivirus or a backup can hold a file for a moment. Taking that for "no
+/// file" would start over with defaults, and write them over the real data.
+fn read_patiently(path: &Path) -> io::Result<Vec<u8>> {
+    for wait in [20, 100, 400] {
+        match fs::read(path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+            }
+            done => return done,
+        }
+    }
+    fs::read(path)
 }
 
 /// None when there is no file. An unreadable one is copied aside first.
 pub fn load<T: Default + Serialize + DeserializeOwned>(path: &Path) -> Option<T> {
-    let text = match fs::read(path) {
+    let text = match read_patiently(path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(e) => {
             if e.kind() != io::ErrorKind::NotFound {
@@ -136,18 +175,20 @@ pub fn migrate(dir: &Path) -> Option<(Settings, Private)> {
     let text = fs::read_to_string(dir.join("settings.json")).ok()?;
     let old: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
 
-    let mut settings = Settings::default();
-    settings.theme = match old["theme"].as_str() {
-        Some("light") => Theme::Light,
-        Some("dark") => Theme::Dark,
-        _ => Theme::System,
+    let settings = Settings {
+        theme: match old["theme"].as_str() {
+            Some("light") => Theme::Light,
+            Some("dark") => Theme::Dark,
+            _ => Theme::System,
+        },
+        motion: match old["motion"].as_str() {
+            Some("on") => Motion::On,
+            Some("off") => Motion::Off,
+            _ => Motion::System,
+        },
+        check_updates: old["autoUpdate"].as_bool().unwrap_or(true),
+        ..Settings::default()
     };
-    settings.motion = match old["motion"].as_str() {
-        Some("on") => Motion::On,
-        Some("off") => Motion::Off,
-        _ => Motion::System,
-    };
-    settings.check_updates = old["autoUpdate"].as_bool().unwrap_or(true);
 
     let mut private = Private::default();
     if let Some(kept) = old["routerPassword"].as_str() {
@@ -194,6 +235,33 @@ mod tests {
         assert_eq!((s.theme, s.motion, s.check_updates), (Theme::System, Motion::Off, true));
         assert!(s.monitor.enabled && s.monitor.notify);
         assert_eq!(sanitize(s).monitor.ping_seconds, 15);
+
+        let s: Settings =
+            lenient(r#"{"monitor":{"enabled":true,"ping_seconds":"often","speed_minutes":60}}"#).unwrap();
+        assert!(s.monitor.enabled, "one bad number does not switch the monitor off");
+        assert_eq!((s.monitor.ping_seconds, s.monitor.speed_minutes), (30, 60));
+
+        // The only record of the driver's own values.
+        let p: Private =
+            lenient(r#"{"home":{"gateway":"x"},"boosts":{"a":[{"keyword":"*EEE","value":"1"}],"b":7}}"#)
+                .unwrap();
+        assert_eq!((p.home, p.boosts.len(), p.boosts["a"].len()), (None, 1, 1));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_for_a_moment_is_not_a_missing_one() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = test_dir("held");
+        let path = dir.join("settings.json");
+        save(&path, &Settings { theme: Theme::Dark, ..Settings::default() }).unwrap();
+        let holder = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            drop(holder);
+        });
+        assert_eq!(load::<Settings>(&path).map(|s| s.theme), Some(Theme::Dark));
+        release.join().unwrap();
     }
 
     #[test]

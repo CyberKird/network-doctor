@@ -76,6 +76,8 @@ pub fn elevated_entry() -> Option<i32> {
     if args.next()? != ARGUMENT {
         return None;
     }
+    // Nobody sees this process, so the log is the only place its errors can go.
+    log::init(crate::store::default_dir().join("logs"));
     Some(match args.next().as_deref().and_then(decode) {
         Some(op) => to_code(apply(&op)),
         None => 2,

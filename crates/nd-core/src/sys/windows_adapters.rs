@@ -9,7 +9,7 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::*;
 use super::windows::wide;
 use crate::{
     Error,
-    boost::{Change, Param, is_known},
+    boost::{Change, Param, may_write},
     repair::DriverAccess,
     types::AdapterKind,
 };
@@ -184,7 +184,7 @@ pub struct Writer<'a> {
 
 impl DriverAccess for Writer<'_> {
     fn write(&mut self, change: &Change) -> bool {
-        if !is_known(&change.keyword) {
+        if !may_write(&change.keyword, || self.device.params()) {
             return false;
         }
         let Ok(key) = LOCAL_MACHINE.options().read().write().open(&self.device.key) else { return false };
@@ -223,7 +223,7 @@ mod tests {
                 params.len()
             );
             println!("  plan: {:?}", crate::boost::plan(&params));
-            for p in params.iter().filter(|p| is_known(&p.keyword)) {
+            for p in params.iter().filter(|p| crate::boost::is_known(&p.keyword)) {
                 println!(
                     "  {} = {:?} (default {:?}, max {:?}) {:?}",
                     p.keyword, p.current, p.default, p.max, p.choices

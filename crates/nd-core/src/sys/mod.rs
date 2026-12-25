@@ -81,6 +81,7 @@ impl std::fmt::Debug for Mac {
 }
 
 /// TAP drivers and some company VPNs pose as Ethernet, with an address of their own making.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn is_tunnel_mac(mac: Option<Mac>) -> bool {
     mac.is_none_or(|Mac(m)| {
         m == [0; 6]

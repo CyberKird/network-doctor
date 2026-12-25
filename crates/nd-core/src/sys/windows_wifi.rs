@@ -124,6 +124,7 @@ fn ssid(s: &DOT11_SSID) -> String {
     String::from_utf8_lossy(name).trim_end_matches('\0').to_owned()
 }
 
+#[allow(non_upper_case_globals)]
 fn generation(phy: DOT11_PHY_TYPE) -> Option<u8> {
     match phy {
         dot11_phy_type_ht => Some(4),

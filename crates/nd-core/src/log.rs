@@ -16,7 +16,10 @@ static FOLDER: OnceLock<PathBuf> = OnceLock::new();
 
 /// The first folder given stays for the life of the process.
 pub fn init(folder: PathBuf) {
-    let _ = FOLDER.set(folder);
+    // The tests share one process, and each removes its own folder.
+    if !cfg!(test) {
+        let _ = FOLDER.set(folder);
+    }
 }
 
 pub fn line(area: &str, detail: &str) {

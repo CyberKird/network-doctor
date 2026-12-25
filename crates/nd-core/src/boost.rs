@@ -130,6 +130,7 @@ pub struct LegacyBoost {
     pub power: Option<Vec<String>>,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn from_legacy(boost: &LegacyBoost, params: &[Param]) -> Undo {
     let mut undo: Undo = boost
         .settings
@@ -169,7 +170,14 @@ pub fn from_legacy(boost: &LegacyBoost, params: &[Param]) -> Undo {
     undo
 }
 
-/// The elevated helper writes nothing outside this list, whoever starts it.
+/// The elevated helper writes nothing else, whoever starts it: the settings
+/// above, by keyword or, as in `plan`, by the label this driver gives them.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn may_write(keyword: &str, params: impl FnOnce() -> Vec<Param>) -> bool {
+    let wanted = |label: &str| RULES.iter().any(|r| r.labels.iter().any(|l| l.eq_ignore_ascii_case(label)));
+    is_known(keyword) || params().iter().any(|p| p.keyword == keyword && wanted(&p.label))
+}
+
 pub fn is_known(keyword: &str) -> bool {
     RULES.iter().any(|r| r.keywords.iter().any(|k| k.eq_ignore_ascii_case(keyword)))
         || LEGACY_POWER.iter().any(|k| k.eq_ignore_ascii_case(keyword))
@@ -238,6 +246,8 @@ mod tests {
     fn finds_vendor_settings_by_their_english_label() {
         let p = [choice("RtGreen", "Green Ethernet", "1", &[("0", "Disabled"), ("1", "Enabled")])];
         assert_eq!(plan(&p), [change("RtGreen", Some("0"))]);
+        assert!(may_write("RtGreen", || p.to_vec()), "what is planned may also be written");
+        assert!(!may_write("*SpeedDuplex", german) && !may_write("DriverDesc", || p.to_vec()));
         let odd = [choice("*EEE", "EEE", "2", &[("1", "On"), ("2", "Auto")])];
         assert_eq!(plan(&odd), [], "no value the driver does not list");
     }

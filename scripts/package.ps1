@@ -46,6 +46,12 @@ if (-not $Exe) {
         "--remap-path-prefix=$rustHome=rust", "--remap-path-prefix=$root=network-doctor"
     )
     $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
+    # The C parts of the TLS library write their source path into the program (__FILE__), which the
+    # Rust remapping does not reach. Their compiler sometimes sees the short (8.3) form of the path.
+    $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($cargoHome).ShortPath
+    $trim = $cargoHome, $short | Select-Object -Unique | ForEach-Object { "/d1trimfile:$_\" }
+    $cflags = "CFLAGS_$($triple.Replace('-', '_'))"
+    Set-Item "Env:$cflags" ($trim -join ' ')
     Push-Location $root
     try {
         cargo build --release --locked --package network-doctor --target $triple
@@ -54,6 +60,7 @@ if (-not $Exe) {
     } finally {
         Pop-Location
         Remove-Item Env:CARGO_ENCODED_RUSTFLAGS
+        Remove-Item "Env:$cflags"
     }
     $Exe = Join-Path $folder "$triple/release/network-doctor.exe"
 

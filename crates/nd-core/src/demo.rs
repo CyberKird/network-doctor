@@ -346,7 +346,7 @@ impl Demo {
     }
 
     pub fn tools(&self) -> Vec<Tool> {
-        crate::tools::list()
+        crate::repair::tools()
     }
 
     pub fn run_tool(&self, _id: ToolId) -> Job<()> {

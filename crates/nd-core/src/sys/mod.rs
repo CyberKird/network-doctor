@@ -11,11 +11,17 @@ mod unix;
 mod unix_parse;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+mod windows_adapters;
+#[cfg(windows)]
+mod windows_elevate;
+#[cfg(windows)]
+mod windows_wifi;
 
 #[cfg(unix)]
 pub use unix::*;
 #[cfg(windows)]
-pub use windows::*;
+pub use {windows::*, windows_adapters::*, windows_elevate::*, windows_wifi::*};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IfaceKind {

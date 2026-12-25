@@ -27,6 +27,7 @@ fn live_checks() {
     show::<_, ()>("quick", spawn("t", |_| Ok(diagnose::quick(sys::default_route()))));
     show("diagnose", spawn("t", |cx| diagnose::full(cx, sys::default_route()).map(|d| (d.verdict, d.readings))));
     show("dns", spawn("t", dns::benchmark));
+    show("wifi", spawn("t", |cx| sys::wifi(cx, false)));
     show("repair", spawn("t", |cx| diagnose::plan_repair(cx, sys::default_route(), || None)));
 }
 

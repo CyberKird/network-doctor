@@ -35,17 +35,17 @@ cx.spawn(async move |this, cx| {
 ```
 
 - The progress stream closes when the work ends.
-- Dropping a job does not stop it; `cancel()` does. Repairs ignore `cancel` once the system prompt is open.
+- Dropping a job does not stop it; `cancel()` does, and the job ends with `Error::Cancelled` within a moment. The speed test is the exception, see below. Repairs ignore `cancel` once the system prompt is open.
 - `Error` says why. Details for support go to the log (`engine.log_dir()`).
 
 | Call | Result | Progress | Typical time |
 |---|---|---|---|
 | `router_access` | gateway and password for the main button | | under 50 ms |
-| `quick_check` | `QuickCheck` | | under 0.5 s, 2.5 s offline |
-| `diagnose` | `Diagnosis` | each reading, DNS, interfaces | 3.5 s |
-| `dns_benchmark` | rows, fastest first | each row | 1 s |
-| `plan_repair` | `RepairPlan` | each link, in order | 1 to 6 s |
-| `speed_test` | `SpeedResult` | about 10 per second | 13 s |
+| `quick_check` | `QuickCheck` | | under 0.1 s; 1.5 to 3 s where ping is blocked; up to 10 s when nothing answers |
+| `diagnose` | `Diagnosis` | each reading, DNS, interfaces | 2 to 3 s; up to 15 s on a line that crawls or is dead |
+| `dns_benchmark` | rows, fastest first | each row | under 1 s, up to 30 s on a line that crawls |
+| `plan_repair` | `RepairPlan` | each link, in order | under 1 s when all is well, up to 25 s when not |
+| `speed_test` | `SpeedResult` | about 10 per second | 13 s, up to a minute on a slow line |
 | `wifi(scan)` | `Wifi` | | 50 ms, 4 s with a scan |
 | `history(range)` | `History`, a few hundred points | | under 50 ms |
 | `adapters` | `Vec<Adapter>` | | under 50 ms |
@@ -54,6 +54,23 @@ cx.spawn(async move |this, cx| {
 | `check_update`, `download_update` | see types | percent | network |
 
 `settings()`, `update_settings(..)`, `monitor()`, `tools()` and `autostart()` answer at once from memory.
+
+## Speed test
+
+It is made for bad lines: it is right to a few percent from 0.05 Mb/s to 100 Mb/s and beyond, and ends early only when nothing at all arrives for 20 seconds.
+
+- `SpeedProgress::elapsed_ms == 0` means "connecting": no byte has arrived yet. That can take half a minute. Show that instead of 0 Mb/s.
+- `total_ms` is an estimate and grows. A fast line takes 6 s per direction, a slow one up to 25 s, until its figure settles. Compute the bar from `elapsed_ms / total_ms` each time and never let it run backwards.
+- `mbps` can be far below 1. Show small figures in kb/s, not rounded to 0.
+- Stopping keeps what there is. After the first data `cancel()` gives `Ok` with `interrupted: true`, the figure measured so far, and `upload_mbps: None` if the upload had not started. Before that it gives `Err(Cancelled)`.
+- A line that dies halfway does the same: `Ok` with `interrupted: true`.
+- `Err(Offline)`: neither ping nor a connection gets anywhere. This is "no internet", which is not "very slow".
+- `Err(NoAnswer)` or `Err(ConnectionLost)`: the internet works, the test server does not. `Err(TooManyRequests)`: wait a few minutes.
+- `upload_mbps: None` with `interrupted: true` can also mean that only the upload failed. The download figure is still good.
+
+## Rights
+
+Everything that measures works without administrator rights, and so do flushing DNS on Windows, starting with the system, and reading adapters and driver settings. `Tool::elevated` marks what asks for permission; `set_adapter_enabled`, `boost` and `revert_boost` always do. Declining gives `Error::Declined` and changes nothing. Windows shows Wi-Fi networks only with location access (`WifiUnavailable::NeedsLocation`).
 
 ## Events
 
@@ -76,8 +93,9 @@ cx.spawn(async move |this, cx| {
 - `RepairPlan::action` is a proposal. Ask, then call the matching method, then run `plan_repair` again.
 - `BoostOutcome::refused > 0` is a partial success.
 - `AutomaticDns` undoes `PublicDns`.
-- `watch_monitor(true)` only while the monitor screen is visible: it probes speed every minute, about 2 MB each.
+- `watch_monitor(true)` only while the monitor screen is visible: it checks at least once a minute and probes speed each time, about 2 MB.
 - With `settings.monitor.enabled`, closing the window should keep the process in the tray.
+- `download_update` goes on from where a broken connection left it. Nothing needs to be started again.
 - `check_update` returning `installable: false` means: open `page`.
 
 ## Files

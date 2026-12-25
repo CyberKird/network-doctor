@@ -2,8 +2,16 @@
 //! result is a number, an enum or an address, and the app words it. See API.md.
 
 mod demo;
+mod diagnose;
+mod dns;
 mod engine;
+mod http;
 mod job;
+mod ping;
+mod speed;
+#[cfg(test)]
+mod live;
+mod sys;
 mod tools;
 mod types;
 

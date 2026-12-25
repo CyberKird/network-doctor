@@ -1,6 +1,6 @@
 use std::{
     io::{self, Read},
-    sync::{LazyLock, mpsc},
+    sync::{OnceLock, mpsc},
     thread,
     time::{Duration, Instant},
 };
@@ -134,9 +134,15 @@ pub const PROBE_LIMIT: Duration = Duration::from_secs(20);
 
 /// Downloads up to `bytes` over IPv4 or IPv6 only, for the monitor.
 pub fn probe(v6: bool, bytes: u64, cancel: &Cancel) -> Transfer {
-    static V4: LazyLock<Agent> = LazyLock::new(|| agent(patient(IpFamily::Ipv4Only).build()));
-    static V6: LazyLock<Agent> = LazyLock::new(|| agent(patient(IpFamily::Ipv6Only).build()));
-    probe_from(if v6 { &V6 } else { &V4 }, SPEED_SERVER, bytes, cancel)
+    static AGENTS: [OnceLock<Agent>; 2] = [const { OnceLock::new() }; 2];
+    let probing = AGENTS[usize::from(v6)].get_or_init(|| {
+        // Pings just came back, so the line is up. The next check must not wait for minutes.
+        let (connect, answer) = (Duration::from_secs(15), Duration::from_secs(20));
+        let family = if v6 { IpFamily::Ipv6Only } else { IpFamily::Ipv4Only };
+        let config = patient(family).timeout_connect(Some(connect)).timeout_recv_response(Some(answer));
+        agent(config.build())
+    });
+    probe_from(probing, SPEED_SERVER, bytes, cancel)
 }
 
 fn probe_from(agent: &Agent, server: &str, bytes: u64, cancel: &Cancel) -> Transfer {

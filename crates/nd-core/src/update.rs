@@ -1,7 +1,12 @@
 //! New versions from the project's GitHub releases. The manifest, `latest.yml`,
 //! is the one the Electron version already reads.
 
-use std::{fs, io::Write, path::PathBuf};
+use std::{
+    fs,
+    io::{Seek, Write},
+    path::PathBuf,
+    time::Duration,
+};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 
@@ -137,31 +142,83 @@ fn fetch(
     to: &PathBuf,
     expected: &[u8],
 ) -> Result<(), Error> {
-    let response = http::patient_agent().get(url).call().map_err(|e| http::failure(&e))?;
-    if response.status() != 200 {
-        return Err(Error::ServerError);
-    }
-    let total = asset.size.or(response.body().content_length()).unwrap_or(0);
-    // However long it takes: at 0.1 Mb/s that is a quarter of an hour.
-    let body = http::Pieces::of(response);
-    let mut file = fs::File::create(to).map_err(|_| Error::Disk)?;
-    let mut hash = ring::digest::Context::new(&ring::digest::SHA512);
-    let (mut received, mut shown) = (0u64, None);
-    while let Some(piece) = body.next(&cx.cancel, None)? {
-        received += piece.len() as u64;
-        if received > MAX_SIZE {
-            return Err(Error::ServerError);
+    let mut d = Download {
+        file: fs::File::create(to).map_err(|_| Error::Disk)?,
+        hash: ring::digest::Context::new(&ring::digest::SHA512),
+        received: 0,
+        shown: None,
+    };
+    let agent = http::patient_agent();
+    let mut in_vain = 0;
+    loop {
+        cx.check()?;
+        let before = d.received;
+        match d.transfer(cx, &agent, url, asset.size) {
+            Ok(()) => break,
+            // At 0.1 Mb/s this takes a quarter of an hour, and few bad lines hold a
+            // connection for that long. It goes on from where it broke.
+            Err(e @ (Error::ConnectionLost | Error::NoAnswer)) => {
+                in_vain = if d.received > before { 0 } else { in_vain + 1 };
+                if in_vain == 5 {
+                    return Err(e);
+                }
+                cx.sleep(Duration::from_secs(1 << in_vain))?;
+            }
+            Err(e) => return Err(e),
         }
-        hash.update(&piece);
-        file.write_all(&piece).map_err(|_| Error::Disk)?;
-        let percent = (received * 100).checked_div(total).unwrap_or(0).min(100) as u8;
-        if shown != Some(percent) {
-            shown = Some(percent);
-            cx.report(percent);
-        }
     }
-    file.sync_all().map_err(|_| Error::Disk)?;
-    if hash.finish().as_ref() == expected { Ok(()) } else { Err(Error::BadChecksum) }
+    d.file.sync_all().map_err(|_| Error::Disk)?;
+    if d.hash.finish().as_ref() == expected { Ok(()) } else { Err(Error::BadChecksum) }
+}
+
+struct Download {
+    file: fs::File,
+    hash: ring::digest::Context,
+    received: u64,
+    shown: Option<u8>,
+}
+
+impl Download {
+    /// One request, for everything that is still missing.
+    fn transfer(
+        &mut self,
+        cx: &Worker<DownloadProgress>,
+        agent: &ureq::Agent,
+        url: &str,
+        size: Option<u64>,
+    ) -> Result<(), Error> {
+        let mut request = agent.get(url);
+        if self.received > 0 {
+            request = request.header("Range", format!("bytes={}-", self.received));
+        }
+        let response = request.call().map_err(|e| http::failure(&e))?;
+        match response.status().as_u16() {
+            206 if self.received > 0 => {}
+            // The server starts over, so we do too.
+            200 => {
+                self.file.set_len(0).and_then(|()| self.file.rewind()).map_err(|_| Error::Disk)?;
+                self.hash = ring::digest::Context::new(&ring::digest::SHA512);
+                self.received = 0;
+            }
+            _ => return Err(Error::ServerError),
+        }
+        let total = size.or(response.body().content_length().map(|l| l + self.received)).unwrap_or(0);
+        let body = http::Pieces::of(response);
+        while let Some(piece) = body.next(&cx.cancel, None)? {
+            if self.received + piece.len() as u64 > MAX_SIZE {
+                return Err(Error::ServerError);
+            }
+            self.file.write_all(&piece).map_err(|_| Error::Disk)?;
+            self.hash.update(&piece);
+            self.received += piece.len() as u64;
+            let percent = (self.received * 100).checked_div(total).unwrap_or(0).min(100) as u8;
+            if self.shown != Some(percent) {
+                self.shown = Some(percent);
+                cx.report(percent);
+            }
+        }
+        if self.received < total { Err(Error::ConnectionLost) } else { Ok(()) }
+    }
 }
 
 #[cfg(test)]
@@ -200,6 +257,28 @@ releaseDate: '2026-11-20T10:00:00.000Z'
             let files = vec![Asset { name: name.into(), sha512: "AAAA".into(), size: None }];
             assert_eq!(installer(&Manifest { version: "9.0.0".into(), files }), None, "{name}");
         }
+    }
+
+    #[test]
+    fn goes_on_where_a_bad_line_broke_off() {
+        use crate::{
+            job::{block_on, spawn},
+            slow_server::{Line, SlowServer},
+            test_dir,
+        };
+        const SIZE: usize = 300_000;
+        let server = SlowServer::start(Line { mbps: 4.0, drop_after: Some(130_000), ..Line::default() });
+        let dir = test_dir("update");
+        let (url, file) = (format!("{}/x?bytes={SIZE}", server.url()), dir.join("part"));
+        let expected = ring::digest::digest(&ring::digest::SHA512, &vec![0; SIZE]);
+        let asset = Asset { name: String::new(), sha512: String::new(), size: Some(SIZE as u64) };
+        let to = file.clone();
+        let job = spawn("t", move |cx| fetch(cx, &url, &asset, &to, expected.as_ref()));
+        let progress = job.progress();
+        assert_eq!(block_on(job), Ok(()));
+        assert_eq!(fs::metadata(&file).unwrap().len(), SIZE as u64);
+        let steps: Vec<_> = std::iter::from_fn(|| progress.recv_blocking().ok()).collect();
+        assert!(steps.is_sorted() && steps.last() == Some(&100), "never starts over: {steps:?}");
     }
 
     #[test]

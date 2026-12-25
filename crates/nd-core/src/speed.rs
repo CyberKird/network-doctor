@@ -9,6 +9,7 @@ use std::{
     sync::{
         Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        mpsc,
     },
     thread,
     time::{Duration, Instant},
@@ -24,14 +25,16 @@ use crate::{
     types::{Grade, SpeedPhase, SpeedProgress, SpeedResult, now},
 };
 
-/// Per download request. The server refuses anything much above this.
-const REQUEST: u64 = 50_000_000;
+/// Per download request. The server counts those from 10 MB up, and after one
+/// test on a fast line it refuses them for an hour.
+const REQUEST: u64 = 9_000_000;
 /// The first upload. At 0.05 Mb/s it takes under three seconds.
 const UPLOAD_MIN: u64 = 16_000;
-const UPLOAD_MAX: u64 = 10_000_000;
+const UPLOAD_MAX: u64 = 9_000_000;
 /// One connection rarely fills a fast line, and several only get in each other's way on a slow one.
-const STREAMS: usize = 3;
-const FAST_MBPS: f32 = 2.0;
+/// Above the first figure in Mb/s, the second is how many it takes. Six cover the
+/// pauses between requests, which count when each is over in a tenth of a second.
+const STREAMS: [(f32, usize); 2] = [(50.0, 6), (2.0, 3)];
 /// TCP starts slowly; the first stretch understates the line.
 const WARMUP: Duration = Duration::from_millis(1200);
 /// Long enough for a fast line. Slower ones go on until the figure settles.
@@ -97,7 +100,10 @@ fn stream(meter: &Meter, mut request: impl FnMut() -> Result<(), Error>) {
             Err(e) => {
                 failures = if meter.read().0 > before { 0 } else { failures + 1 };
                 meter.fail(e);
-                if matches!(e, Error::TooManyRequests | Error::ServerError) || failures >= 4 {
+                // Once something came through, a dropout of a few seconds is part of
+                // a bad line. The one who watches ends it when the silence lasts.
+                let hopeless = failures >= 4 && meter.read().0 == 0;
+                if matches!(e, Error::TooManyRequests | Error::ServerError) || hopeless {
                     return;
                 }
                 thread::sleep(Duration::from_millis(500));
@@ -184,11 +190,18 @@ enum RoundTrip {
 }
 
 impl RoundTrip {
+    /// Ping if it works, a TCP connection where ping is blocked.
     fn choose() -> Option<Self> {
         let ip = dns::PUBLIC_V4[0];
-        ping::once(ip)
-            .map(|_| Self::Ping(ip))
-            .or_else(|| ping::tcp(ip, 443, ping::TCP_TIMEOUT).map(|_| Self::Tcp(ip)))
+        let connects = {
+            let (tx, rx) = mpsc::channel();
+            thread::spawn(move || tx.send(ping::tcp(ip, 443, ping::TCP_TIMEOUT)));
+            rx
+        };
+        if ping::once(ip).is_some() {
+            return Some(Self::Ping(ip));
+        }
+        connects.recv().ok().flatten().map(|_| Self::Tcp(ip))
     }
 
     fn measure(self) -> Option<f32> {
@@ -231,18 +244,24 @@ fn run(
         }
         streams.iter().all(thread::JoinHandle::is_finished)
     };
-    let (send_ms, all_ms) = std::sync::mpsc::channel();
+    let (send_ms, all_ms) = mpsc::channel();
     if let Some(trip) = trip {
         let meter = meter.clone();
         thread::spawn(move || {
+            // Side by side: a full line loses some, and each of those takes seconds
+            // to be sure of. One after another, the first would cost all the rest.
+            let waiting = Arc::new(());
             while !meter.stopped() {
                 // Only once the line is full.
-                if meter.first.get().is_some_and(|f| f.elapsed() > WARMUP)
-                    && let Some(ms) = trip.measure()
-                {
-                    let _ = send_ms.send(ms);
+                let full = meter.first.get().is_some_and(|f| f.elapsed() > WARMUP);
+                if full && Arc::strong_count(&waiting) <= 8 {
+                    let (send_ms, waiting) = (send_ms.clone(), waiting.clone());
+                    thread::spawn(move || {
+                        let _ = trip.measure().map(|ms| send_ms.send(ms));
+                        drop(waiting);
+                    });
                 }
-                thread::sleep(Duration::from_millis(150));
+                thread::sleep(Duration::from_millis(300));
             }
         });
     }
@@ -301,8 +320,9 @@ fn watch(
         if warm.is_none() && elapsed >= warmup && total.0 > 0 {
             warm = Some(total);
         }
-        if streams == first && elapsed < SHORTEST && figure.is_some_and(|f| f > FAST_MBPS) {
-            streams = STREAMS;
+        let wanted = STREAMS.iter().find(|s| figure.is_some_and(|f| f > s.0)).map_or(first, |s| s.1);
+        if wanted > streams && elapsed < SHORTEST {
+            streams = wanted;
             // The new ones need their own run-up.
             warmup = warmup.max(elapsed + Duration::from_millis(800));
             shortest = shortest.max(elapsed + Duration::from_secs(5));
@@ -374,8 +394,30 @@ fn grade(extra_ms: f32) -> Grade {
     }
 }
 
+/// Runs something that takes seconds on a bad line, but lets go of it as soon
+/// as the user wants to stop.
+fn unless_cancelled<T: Send + 'static>(
+    cx: &Worker<SpeedProgress>,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<Option<T>, Error> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || tx.send(work()));
+    loop {
+        cx.check()?;
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(v) => return Ok(Some(v)),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(None),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
+}
+
 pub fn test(cx: &Worker<SpeedProgress>) -> Result<SpeedResult, Error> {
-    test_against(cx, http::SPEED_SERVER, RoundTrip::choose()).map_err(|e| match e {
+    let trip = unless_cancelled(cx, RoundTrip::choose)?.flatten();
+    if trip.is_none() && !unless_cancelled(cx, crate::diagnose::online)?.unwrap_or(false) {
+        return Err(Error::Offline);
+    }
+    test_against(cx, http::SPEED_SERVER, trip).map_err(|e| match e {
         // "Slow" and "gone" are different answers.
         Error::NoAnswer | Error::ConnectionLost if !crate::diagnose::online() => Error::Offline,
         e => e,
@@ -387,6 +429,7 @@ fn test_against(
     server: &str,
     trip: Option<RoundTrip>,
 ) -> Result<SpeedResult, Error> {
+    let started = Instant::now();
     let mut idle = Vec::new();
     for i in 0..trip.map_or(0, |_| IDLE_SAMPLES) {
         let total_ms = IDLE_SAMPLES * 100;
@@ -397,10 +440,10 @@ fn test_against(
             elapsed_ms: i * 100,
             total_ms,
         });
-        idle.extend(trip.and_then(RoundTrip::measure));
+        idle.extend(unless_cancelled(cx, move || trip.and_then(RoundTrip::measure))?.flatten());
         cx.sleep(TICK)?;
-        // On a very slow line a few have to do.
-        if idle.iter().sum::<f32>() > 6_000.0 {
+        // On a very slow line, or one that loses most of them, a few have to do.
+        if started.elapsed() > Duration::from_secs(6) {
             break;
         }
     }
@@ -460,6 +503,22 @@ mod tests {
 
     fn close(measured: f32, real: f32, tolerance: f32) -> bool {
         (measured - real).abs() <= real * tolerance
+    }
+
+    #[test]
+    fn a_dropout_in_the_middle_does_not_end_the_test() {
+        let meter = Meter::default();
+        let mut calls = 0;
+        stream(&meter, || {
+            calls += 1;
+            match calls {
+                1 => meter.add(1000),
+                2..=6 => return Err(Error::NoAnswer),
+                _ => meter.stop.store(true, Relaxed),
+            }
+            Ok(())
+        });
+        assert_eq!(calls, 7);
     }
 
     /// Prints the figures of the report.

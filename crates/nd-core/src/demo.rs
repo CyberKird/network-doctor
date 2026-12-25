@@ -244,22 +244,7 @@ impl Demo {
 
     pub fn speed_test(&self) -> Job<SpeedResult, SpeedProgress> {
         spawn("demo", |cx| {
-            for (phase, total_ms, peak) in [
-                (SpeedPhase::Latency, 1_000, 0.0),
-                (SpeedPhase::Download, 6_000, 412.0),
-                (SpeedPhase::Upload, 6_000, 48.0),
-            ] {
-                let mut bytes = 0.0;
-                for i in 0..=total_ms / 100 {
-                    let ramp = 1.0 - (-(i as f32) / 6.0).exp();
-                    let mbps = peak * ramp * wave(i as usize, 1.0, 0.03);
-                    bytes += f64::from(mbps) * 1e6 / 8.0 / 10.0;
-                    let elapsed_ms = i * 100;
-                    cx.report(SpeedProgress { phase, mbps, bytes: bytes as u64, elapsed_ms, total_ms });
-                    pause(cx, 100)?;
-                }
-            }
-            Ok(SpeedResult {
+            let result = SpeedResult {
                 at: now(),
                 download_mbps: 409.0,
                 upload_mbps: Some(47.6),
@@ -269,7 +254,40 @@ impl Demo {
                 bufferbloat_ms: Some(38.0),
                 grade: Some(Grade::B),
                 interrupted: false,
-            })
+            };
+            for (phase, total_ms, peak) in [
+                (SpeedPhase::Latency, 1_000, 0.0),
+                (SpeedPhase::Download, 6_000, 412.0),
+                (SpeedPhase::Upload, 6_000, 48.0),
+            ] {
+                let mut bytes = 0.0;
+                let mut so_far = peak * 0.1;
+                for i in 0..=total_ms / 100 {
+                    let ramp = 1.0 - (-(i as f32) / 6.0).exp();
+                    let mbps = peak * ramp * wave(i as usize, 1.0, 0.03);
+                    bytes += f64::from(mbps) * 1e6 / 8.0 / 10.0;
+                    let elapsed_ms = i * 100;
+                    cx.report(SpeedProgress { phase, mbps, bytes: bytes as u64, elapsed_ms, total_ms });
+                    if let Err(e) = pause(cx, 100) {
+                        // As in the real test, what was measured stays.
+                        return match phase {
+                            SpeedPhase::Latency => Err(e),
+                            SpeedPhase::Download => Ok(SpeedResult {
+                                download_mbps: so_far,
+                                upload_mbps: None,
+                                upload_ms: None,
+                                interrupted: true,
+                                ..result
+                            }),
+                            SpeedPhase::Upload => {
+                                Ok(SpeedResult { upload_mbps: Some(so_far), interrupted: true, ..result })
+                            }
+                        };
+                    }
+                    so_far = mbps;
+                }
+            }
+            Ok(result)
         })
     }
 

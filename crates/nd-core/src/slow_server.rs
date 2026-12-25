@@ -50,7 +50,8 @@ impl Shared {
         let time = Duration::from_secs_f64(bytes as f64 * 8.0 / 1e6 / f64::from(self.line.mbps));
         let until = {
             let mut free_at = self.free_at.lock().unwrap();
-            *free_at = (*free_at).max(Instant::now() - Duration::from_millis(5)) + time;
+            // On a busy computer sleeps run late. A line does not, so that is made up for.
+            *free_at = (*free_at).max(Instant::now() - Duration::from_millis(100)) + time;
             *free_at
         };
         thread::sleep(until.saturating_duration_since(Instant::now()));
@@ -124,15 +125,19 @@ fn serve(connection: &TcpStream, shared: &Shared) -> Option<()> {
     loop {
         let mut request = String::new();
         reader.read_line(&mut request).ok().filter(|n| *n > 0)?;
-        let mut length = 0u64;
+        let (mut length, mut from) = (0u64, 0u64);
         loop {
             let mut header = String::new();
             reader.read_line(&mut header).ok().filter(|n| *n > 0)?;
             if header.trim().is_empty() {
                 break;
             }
-            if let Some(v) = header.to_lowercase().strip_prefix("content-length:") {
+            let header = header.to_lowercase();
+            if let Some(v) = header.strip_prefix("content-length:") {
                 length = v.trim().parse().ok()?;
+            }
+            if let Some(v) = header.strip_prefix("range: bytes=") {
+                from = v.trim().trim_end_matches('-').parse().ok()?;
             }
         }
         if request.starts_with("POST") {
@@ -146,7 +151,9 @@ fn serve(connection: &TcpStream, shared: &Shared) -> Option<()> {
         } else {
             let mut bytes: u64 = request.split("bytes=").nth(1)?.split_whitespace().next()?.parse().ok()?;
             thread::sleep(shared.line.delay);
-            write!(writer, "HTTP/1.1 200 OK\r\nContent-Length: {bytes}\r\n\r\n").ok()?;
+            bytes = bytes.checked_sub(from)?;
+            let status = if from > 0 { "206 Partial Content" } else { "200 OK" };
+            write!(writer, "HTTP/1.1 {status}\r\nContent-Length: {bytes}\r\n\r\n").ok()?;
             while bytes > 0 {
                 let n = piece.min(bytes as usize);
                 passed(n)?;

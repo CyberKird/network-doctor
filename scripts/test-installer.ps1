@@ -159,6 +159,8 @@ try {
     New-Item $data, $download -ItemType Directory -Force | Out-Null
     '{"theme":"dark"}' | Set-Content "$data\settings.json"
     Remove-Item $deskLink
+    # A fresh Windows, like a build runner, has no Run key until something starts with it.
+    if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null }
     Set-ItemProperty $run $name "`"$exe`" --tray"
     Start-App
     $before = (Get-App).Id

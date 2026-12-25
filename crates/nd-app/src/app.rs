@@ -12,7 +12,7 @@ use crate::{
     tray::{Tray, TrayEvent, TrayLook},
 };
 use gpui::{
-    App, AppContext as _, Bounds, Entity, Global, Pixels, SystemNotification, Task,
+    App, AppContext as _, Bounds, DisplayId, Entity, Global, Pixels, SystemNotification, Task,
     TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowHandle, WindowOptions, point, px,
     size,
 };
@@ -37,7 +37,7 @@ pub fn start(engine: nd_core::Engine, options: Options, cx: &mut App) {
     cx.text_system().add_fonts(theme::fonts()).expect("the fonts of the app");
     cx.bind_keys(shell::keys());
     cx.bind_keys(crate::input::keys());
-    cx.set_app_identity("CyberKird.NetworkDoctor", "Network Doctor");
+    cx.set_app_identity("com.cyberkird.networkdoctor", "Network Doctor");
     cx.set_global(Lang::En);
     cx.set_global(Theme::dark());
 
@@ -79,7 +79,7 @@ pub fn start(engine: nd_core::Engine, options: Options, cx: &mut App) {
         }
     })
     .detach();
-    cx.on_system_notification_response(|_, cx| open_window(cx)).detach();
+    cx.on_system_notification_response(|_, cx| open_window(cx));
     // Probes on the map: only while somebody looks at it.
     crate::model::every(model.downgrade(), Duration::from_secs(5), cx, |cx| {
         cx.update(|cx| {
@@ -151,8 +151,10 @@ pub fn open_window(cx: &mut App) {
     };
     let saved = model.read(cx).settings.window;
     let quiet = options.background;
+    let (window_bounds, display_id) = placement(options.bounds(), saved, cx);
     let window = WindowOptions {
-        window_bounds: Some(placement(options.bounds(), saved, cx)),
+        window_bounds: Some(window_bounds),
+        display_id,
         titlebar: Some(TitlebarOptions {
             title: Some("Network Doctor".into()),
             appears_transparent: true,
@@ -160,6 +162,8 @@ pub fn open_window(cx: &mut App) {
         }),
         window_min_size: Some(size(px(LEAST.0), px(LEAST.1))),
         focus: !quiet,
+        // Whoever took the picture shows it, where it is in nobody's way.
+        show: !quiet,
         // The measurements need the real rate even though the test window has no focus.
         inactive_frame_interval: if options.bench.is_some() {
             None
@@ -194,7 +198,8 @@ pub fn open_window(cx: &mut App) {
                     }
                 }
                 Err(error) => {
-                    let engine = running.model.read(cx).engine.clone();
+                    let model = running.model.clone();
+                    let engine = model.read(cx).engine.clone();
                     engine.log("window", &format!("{error:#}"));
                     cx.quit();
                 }
@@ -267,29 +272,42 @@ fn save_window(window: &Window, cx: &mut App) {
     }
 }
 
-/// The place it had, if enough of it is still on a monitor; otherwise the middle.
-fn placement(wanted: Option<Bounds<Pixels>>, saved: Option<WindowPlacement>, cx: &App) -> WindowBounds {
+/// The place it had, if enough of it is still on a monitor; otherwise the middle. The monitor has
+/// to be named, or the window opens on the main one.
+fn placement(
+    wanted: Option<Bounds<Pixels>>,
+    saved: Option<WindowPlacement>,
+    cx: &App,
+) -> (WindowBounds, Option<DisplayId>) {
+    let displays = cx.displays();
+    let screens: Vec<_> = displays.iter().map(|d| d.visible_bounds()).collect();
+    let home = |bounds| reachable(bounds, &screens).map(|at| displays[at].id());
     if let Some(bounds) = wanted {
-        return WindowBounds::Windowed(bounds);
+        return (WindowBounds::Windowed(bounds), home(bounds));
     }
     let centered = Bounds::centered(None, size(px(NORMAL.0), px(NORMAL.1)), cx);
-    let Some(saved) = saved else { return WindowBounds::Windowed(centered) };
+    let Some(saved) = saved else { return (WindowBounds::Windowed(centered), None) };
     let bounds = Bounds::new(
         point(px(saved.x), px(saved.y)),
         size(px(saved.width.max(LEAST.0)), px(saved.height.max(LEAST.1))),
     );
-    let screens: Vec<_> = cx.displays().iter().map(|d| d.visible_bounds()).collect();
-    let bounds = if reachable(bounds, &screens) { bounds } else { centered };
-    if saved.maximized { WindowBounds::Maximized(bounds) } else { WindowBounds::Windowed(bounds) }
+    let display = home(bounds);
+    let bounds = if display.is_some() { bounds } else { centered };
+    let bounds =
+        if saved.maximized { WindowBounds::Maximized(bounds) } else { WindowBounds::Windowed(bounds) };
+    (bounds, display)
 }
 
-/// Whether the title bar can be grabbed: 120 by 40 pixels of it on some monitor.
-fn reachable(window: Bounds<Pixels>, screens: &[Bounds<Pixels>]) -> bool {
+/// The monitor on which the title bar can be grabbed: at least 120 by 40 pixels of it.
+fn reachable(window: Bounds<Pixels>, screens: &[Bounds<Pixels>]) -> Option<usize> {
     let bar = Bounds::new(window.origin, size(window.size.width, px(40.)));
-    screens.iter().any(|screen| {
-        let part = screen.intersect(&bar);
-        part.size.width >= px(120.) && part.size.height >= px(40.)
-    })
+    screens
+        .iter()
+        .enumerate()
+        .map(|(i, screen)| (i, screen.intersect(&bar).size))
+        .filter(|(_, part)| part.width >= px(120.) && part.height >= px(40.))
+        .max_by(|a, b| f32::from(a.1.width).total_cmp(&f32::from(b.1.width)))
+        .map(|(i, _)| i)
 }
 
 /// Settings that follow the system may have changed while the window was in the back.
@@ -337,12 +355,12 @@ mod tests {
     #[test]
     fn a_window_left_on_a_missing_monitor_is_not_restored_there() {
         let one = [area(0., 0., 1920., 1040.)];
-        assert!(reachable(area(200., 100., 1000., 700.), &one));
-        assert!(reachable(area(1790., 100., 1000., 700.), &one));
-        assert!(!reachable(area(1850., 100., 1000., 700.), &one));
-        assert!(!reachable(area(2500., 100., 1000., 700.), &one));
-        assert!(!reachable(area(200., -60., 1000., 700.), &one));
+        assert_eq!(reachable(area(200., 100., 1000., 700.), &one), Some(0));
+        assert_eq!(reachable(area(1790., 100., 1000., 700.), &one), Some(0));
+        assert_eq!(reachable(area(1850., 100., 1000., 700.), &one), None);
+        assert_eq!(reachable(area(2500., 100., 1000., 700.), &one), None);
+        assert_eq!(reachable(area(200., -60., 1000., 700.), &one), None);
         let two = [one[0], area(1920., 0., 1920., 1080.)];
-        assert!(reachable(area(2500., 100., 1000., 700.), &two));
+        assert_eq!(reachable(area(2500., 100., 1000., 700.), &two), Some(1));
     }
 }

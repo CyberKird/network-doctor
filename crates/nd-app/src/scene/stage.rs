@@ -157,6 +157,12 @@ impl Stage {
         self.wake(window, cx);
     }
 
+    pub fn set_saving_power(&mut self, saving: bool, cx: &mut Context<Self>) {
+        if self.governor.set_saving_power(saving) {
+            self.tier_changed(cx);
+        }
+    }
+
     fn tier_changed(&mut self, cx: &mut Context<Self>) {
         #[cfg(windows)]
         {
@@ -177,7 +183,8 @@ impl Stage {
         self.state.first_link = line.first_link;
         for (index, plug) in self.plugs.iter_mut().enumerate() {
             plug.target = if line.broken == Some(index) { 1.0 } else { 0.0 };
-            if cx.reduce_motion() {
+            // While nobody looks no frames run, so there the plug is simply out or in.
+            if cx.reduce_motion() || !self.visible {
                 plug.jump();
             }
         }
@@ -212,8 +219,10 @@ impl Stage {
             if visible {
                 self.wake(window, cx);
             } else {
+                // No more frames come, so whatever was on its way arrives now.
                 self.flights.clear();
-                self.state.packets.clear();
+                self.plugs.iter_mut().for_each(Spring::jump);
+                self.show(window, cx);
             }
         }
     }

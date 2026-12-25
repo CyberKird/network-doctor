@@ -446,7 +446,7 @@ pub fn link_state(link: Link, state: LinkState, lang: Lang) -> &'static str {
         (Works, Link::Adapter) => ("Connected to the network", "Conectat la rețea"),
         (Works, Link::Router) => ("Answers", "Răspunde"),
         (Works, Link::Internet) => ("Reachable", "Se ajunge la el"),
-        (Works, Link::Dns) => ("Are looked up correctly", "Se găsesc corect"),
+        (Works, Link::Dns) => ("Are found", "Se găsesc corect"),
         (Skipped, _) => ("Not checked, an earlier link is broken", "Neverificat, o verigă dinainte e ruptă"),
         (AdapterDisabled, _) => ("The adapter is switched off", "Adaptorul e oprit"),
         (NotConnected, _) => ("No cable and no Wi-Fi network", "Fără cablu și fără rețea Wi-Fi"),
@@ -454,7 +454,7 @@ pub fn link_state(link: Link, state: LinkState, lang: Lang) -> &'static str {
         (Silent, _) => ("Does not answer", "Nu răspunde"),
         (LoginPage, _) => ("Wants you to sign in first", "Cere întâi autentificare"),
         (NoInternet, _) => ("Cannot be reached", "Nu se ajunge la el"),
-        (NamesFail, _) => ("Are not looked up", "Nu se găsesc"),
+        (NamesFail, _) => ("Are not found", "Nu se găsesc"),
     };
     lang.pick(en, ro)
 }
@@ -554,8 +554,8 @@ pub fn band(band: Band, lang: Lang) -> &'static str {
 pub fn wifi_unavailable(why: WifiUnavailable, lang: Lang) -> (&'static str, &'static str) {
     let (en, ro) = match why {
         WifiUnavailable::NoAdapter => (
-            ("This computer has no Wi-Fi", "It is connected by cable, which is steadier anyway. Everything else in the app works."),
-            ("Calculatorul acesta nu are Wi-Fi", "E conectat prin cablu, care oricum e mai stabil. Restul aplicației merge normal."),
+            ("This computer has no Wi-Fi", "No Wi-Fi adapter was found. Everything else in the app works over the cable."),
+            ("Calculatorul acesta nu are Wi-Fi", "Nu s-a găsit niciun adaptor Wi-Fi. Restul aplicației merge normal prin cablu."),
         ),
         WifiUnavailable::RadioOff => (
             ("Wi-Fi is off", "Turn it on in the system, or leave airplane mode, then look again."),

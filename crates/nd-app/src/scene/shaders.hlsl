@@ -257,7 +257,9 @@ float4 ps(VOut i) : SV_Target {
 float4 ps_ground(GOut i) : SV_Target {
     float night = eye.w;
     float2 edge = 1 - smoothstep(0.72, 1.0, abs(i.world.xz) / ground.xy);
-    float fade = edge.x * edge.y;
+    // The table also ends softly at the sides of the picture, which may be narrower than the window.
+    float4 clip = mul(view_proj, float4(i.world, 1));
+    float fade = edge.x * edge.y * (1 - smoothstep(0.88, 1.0, abs(clip.x) / clip.w));
     float dark = (1 - sunlight(i.world, float3(0, 1, 0), i.pos.xy)) * ground.z;
     float contact = 0;
     [unroll] for (uint t = 0; t < THINGS; t++) {

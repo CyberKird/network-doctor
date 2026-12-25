@@ -123,6 +123,9 @@ impl Page {
     }
 }
 
+/// Below this width two panels do not fit next to each other.
+const NARROW: f32 = 780.0;
+
 /// Size of the area right of the navigation and below the title bar.
 fn room(window: &Window) -> (f32, f32) {
     let size = window.viewport_size();
@@ -133,11 +136,11 @@ impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.model.read(cx).screen {
             Screen::Home => self.home(window, cx),
-            Screen::Diagnostics => self.diagnostics(cx),
+            Screen::Diagnostics => self.diagnostics(window, cx),
             Screen::Repair => self.repair(window, cx),
             Screen::Speed => self.speed(window, cx),
             Screen::Wifi => self.wifi(window, cx),
-            Screen::History => self.history(cx),
+            Screen::History => self.history(window, cx),
             Screen::Tools => self.tools(cx),
             Screen::Adapters => self.adapters(cx),
             Screen::Settings => self.settings(cx),

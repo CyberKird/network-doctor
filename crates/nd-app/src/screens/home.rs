@@ -11,10 +11,13 @@ use gpui::{
 };
 use nd_core::{AdapterKind, Severity, Verdict, now};
 
+const WIDEST: f32 = 1500.0;
+
 impl Page {
     pub(super) fn home(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let (t, lang) = (cx.theme(), cx.lang());
         let (wide, high) = room(window);
+        let wide = wide.min(WIDEST);
         let model = self.model.read(cx);
         let quick = model.quick.value;
         let verdict = quick.map(|q| q.verdict);
@@ -58,11 +61,12 @@ impl Page {
                     .on_click(cx, self.act(|m, cx| m.check(cx))),
             );
 
-        let stage_high = (high - 330.0).clamp(190.0, 460.0);
+        // Not taller than the things on it need, so their names stay close.
+        let stage_high = (high - 336.0).min(wide * 0.36).clamp(190.0, 560.0);
         let places = self.stage.read(cx).label_places(wide, stage_high);
         let width = wide * 0.235;
         let names = div().relative().flex_none().mx(px(-MARGIN)).h(px(50.)).children(
-            self.names(lang, cx).into_iter().zip(places).map(|((name, note), place)| {
+            self.names(lang, cx).into_iter().zip(places).map(|((name, note, bad), place)| {
                 div()
                     .absolute()
                     .left(px(wide * place - width / 2.0))
@@ -71,7 +75,7 @@ impl Page {
                     .flex_col()
                     .items_center()
                     .child(ui::strong(name))
-                    .child(figures(note).text_color(t.dim).text_size(px(14.)).truncate())
+                    .child(figures(note).text_color(if bad { t.bad } else { t.dim }).text_size(px(14.)).truncate())
             }),
         );
 
@@ -105,7 +109,7 @@ impl Page {
                     cx,
                     self.act(|m, cx| m.open_router(cx)),
                 )
-                .flex_grow(1.35),
+                .flex_grow(1.3),
             )
             .child(tile(
                 "repair",
@@ -137,7 +141,7 @@ impl Page {
 
         div()
             .size_full()
-            .max_w(px(1500.))
+            .max_w(px(WIDEST))
             .mx_auto()
             .px(px(MARGIN))
             .pt(px(8.))
@@ -154,8 +158,8 @@ impl Page {
             .into_any_element()
     }
 
-    /// Name and measurement below each thing on the map.
-    fn names(&self, lang: Lang, cx: &App) -> [(&'static str, SharedString); 4] {
+    /// Name and measurement below each thing on the map, and whether the trouble is there.
+    fn names(&self, lang: Lang, cx: &App) -> [(&'static str, SharedString, bool); 4] {
         let model = self.model.read(cx);
         let quick = model.quick.value;
         let silent = lang.pick("no answer", "nu răspunde");
@@ -193,11 +197,12 @@ impl Page {
                 None => silent.into(),
             },
         };
+        let trouble = |verdict| quick.is_some_and(|q| q.verdict == verdict);
         [
-            (lang.pick("This computer", "Calculatorul tău"), computer.into()),
-            ("Router", router.into()),
-            (lang.pick("Provider", "Furnizor"), provider.into()),
-            ("Internet", internet.into()),
+            (lang.pick("This computer", "Calculatorul tău"), computer.into(), trouble(Verdict::NoNetwork)),
+            ("Router", router.into(), trouble(Verdict::RouterSilent)),
+            (lang.pick("Provider", "Furnizor"), provider.into(), trouble(Verdict::NoInternet)),
+            ("Internet", internet.into(), trouble(Verdict::DnsDown)),
         ]
     }
 }
@@ -226,9 +231,9 @@ fn tile(
         .flex_basis(px(0.))
         .min_w_0()
         .items_center()
-        .gap(px(14.))
-        .h(px(74.))
-        .px(px(18.))
+        .gap(px(12.))
+        .h(px(82.))
+        .px(px(15.))
         .rounded(px(12.))
         .bg(back)
         .border_1()
@@ -246,7 +251,7 @@ fn tile(
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(if primary { 18. } else { 16. }))
+                        .text_size(px(if primary { 17.5 } else { 15.5 }))
                         .line_height(px(23.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .truncate()
@@ -257,7 +262,7 @@ fn tile(
                         .text_size(px(13.5))
                         .line_height(px(19.))
                         .text_color(if primary { ink.opacity(0.86) } else { t.dim })
-                        .truncate(),
+                        .line_clamp(2),
                 ),
         )
         .on_click(handler)

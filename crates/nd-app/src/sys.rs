@@ -136,8 +136,29 @@ mod imp {
 
 pub use imp::*;
 
+/// The installer leaves its uninstaller next to the program; a portable copy has none.
+pub fn is_installed() -> bool {
+    std::env::current_exe().is_ok_and(|exe| exe.with_file_name("Uninstall Network Doctor.exe").is_file())
+}
+
+/// Starts the downloaded installer and returns as soon as it runs on its own.
+pub fn start_installer(file: &std::path::Path) -> std::io::Result<()> {
+    std::process::Command::new(file).args(["--updated", "--force-run"]).spawn().map(drop)
+}
+
 pub fn unix_ms() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |t| t.as_secs_f64() * 1000.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_installer_is_an_error_and_a_loose_copy_is_not_installed() {
+        assert!(start_installer(std::path::Path::new("Z:/no/such/setup.exe")).is_err());
+        assert!(!is_installed());
+    }
 }

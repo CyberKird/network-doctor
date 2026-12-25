@@ -1,6 +1,6 @@
 use super::{MARGIN, Page, room};
 use crate::{
-    scene::spectrum::axis,
+    scene::spectrum::{NAME_WIDTH, axis},
     text::{self, ActiveLang as _, Lang},
     theme::ActiveTheme as _,
     ui::{self, button, dim, figures, heading, icon, panel, problem, segmented, strong},
@@ -104,7 +104,7 @@ impl Page {
             .rounded(px(10.))
             .bg(t.accent.opacity(if t.dark { 0.12 } else { 0.09 }))
             .child(icon("router", 19.0, t.good))
-            .child(div().flex_1().line_height(px(21.)).child(text))
+            .child(div().flex_1().min_w_0().line_height(px(21.)).child(text))
             .children(open)
             .into_any_element()
     }
@@ -120,22 +120,45 @@ impl Page {
     ) -> AnyElement {
         let t = cx.theme();
         let inside = wide.min(1180.0) - 2.0 * MARGIN - 2.0;
-        let tall = (high - 470.0).clamp(200.0, 330.0);
+        let tall = (high - 440.0).clamp(230.0, 360.0);
         let own = link.filter(|l| l.band == band).map(|l| l.channel);
         let spectrum = self.spectrum.read(cx);
-        let axis = div().relative().h(px(30.)).children(axis(band).2.iter().map(|&channel| {
-            let x = spectrum.channel_x(channel, inside, tall) * inside;
+        let axis = axis(band).2.iter().map(|&channel| {
+            let (x, y) = spectrum.channel_spot(channel, inside, tall);
             let ours = own == Some(channel);
             div()
                 .absolute()
                 .left(px(x - 20.))
+                .top(px(y))
                 .w(px(40.))
                 .text_center()
                 .text_size(px(13.))
                 .text_color(if ours { t.good } else { t.dim })
                 .when(ours, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .child(figures(channel.to_string()))
-        }));
+        });
+        let names = spectrum.names(inside, tall).into_iter().map(|(hill, x, y)| {
+            div()
+                .absolute()
+                .left(px(x - NAME_WIDTH / 2.0))
+                .top(px(y - 25.))
+                .w(px(NAME_WIDTH))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .max_w_full()
+                        .px(px(6.))
+                        .rounded(px(5.))
+                        .bg(t.panel.opacity(0.78))
+                        .text_size(px(13.))
+                        .line_height(px(19.))
+                        .truncate()
+                        .text_color(if hill.own { t.good } else { t.text })
+                        .when(hill.own, |d| d.font_weight(FontWeight::SEMIBOLD))
+                        .child(hill.name.clone()),
+                )
+        });
         let page = cx.weak_entity();
         let choices: Vec<_> = bands.iter().map(|&b| (b, text::band(b, lang))).collect();
         let name = lang.pick("Band", "Bandă");
@@ -160,8 +183,7 @@ impl Page {
                     .child(heading(lang.pick("Who shares the air", "Cine împarte aerul")))
                     .children(switch),
             )
-            .child(div().h(px(tall)).child(self.spectrum.clone()))
-            .child(axis)
+            .child(div().relative().h(px(tall)).child(self.spectrum.clone()).children(axis).children(names))
             .into_any_element()
     }
 }
@@ -194,7 +216,7 @@ fn describe(link: Option<&WifiLink>, lang: Lang) -> (SharedString, SharedString)
     let title = if link.ssid.is_empty() {
         lang.pick("Hidden network", "Rețea ascunsă").into()
     } else {
-        link.ssid.clone().into()
+        format!("{} {}", lang.pick("Connected to", "Conectat la"), link.ssid).into()
     };
     let mut parts = vec![
         format!("{} {}%", lang.pick("Signal", "Semnal"), link.signal_pct),
@@ -203,7 +225,7 @@ fn describe(link: Option<&WifiLink>, lang: Lang) -> (SharedString, SharedString)
     ];
     parts.extend(link.generation.map(|g| format!("Wi-Fi {g}")));
     parts.extend(link.down_mbps.map(|down| {
-        format!("{} {}", lang.pick("link of", "legătură de"), text::speed_text(down, lang))
+        format!("{} {}", lang.pick("link speed", "legătură de"), text::speed_text(down, lang))
     }));
     (title, parts.join(", ").into())
 }

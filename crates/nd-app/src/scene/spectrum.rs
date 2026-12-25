@@ -13,7 +13,7 @@ use crate::theme::{ActiveTheme as _, Theme};
 use glam::{Mat4, Vec2, Vec3, Vec4, vec2, vec3, vec4};
 use gpui::{
     Bounds, Context, Hsla, IntoElement, PathBuilder, Pixels, Render, SpringConfig, SpringState,
-    Window, canvas, div, point, prelude::*, px,
+    Window, canvas, point, prelude::*, px,
 };
 use nd_core::{Band, WifiNetwork};
 use std::{
@@ -27,6 +27,12 @@ use super::d3d11::Painter;
 
 const HALF: f32 = 5.2;
 const MOST: usize = 14;
+/// Height of a hill at full signal.
+const TALLEST: f32 = 2.5;
+pub const NAME_WIDTH: f32 = 118.0;
+/// Room below and above the flat drawing for the numbers and the names.
+const FLAT_FOOT: f32 = 30.0;
+const FLAT_HEAD: f32 = 34.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hill {
@@ -35,13 +41,14 @@ pub struct Hill {
     pub reach: f32,
     pub signal: f32,
     pub own: bool,
+    pub name: String,
 }
 
 /// First and last channel shown, and the ones with a label.
 pub fn axis(band: Band) -> (f32, f32, &'static [u32]) {
     match band {
         Band::Ghz2 => (-2.0, 16.0, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
-        Band::Ghz5 => (28.0, 173.0, &[36, 52, 100, 116, 132, 149, 165]),
+        Band::Ghz5 => (27.0, 182.0, &[36, 52, 100, 116, 132, 149, 165]),
         Band::Ghz6 => (-6.0, 240.0, &[1, 33, 65, 97, 129, 161, 193, 225]),
     }
 }
@@ -74,6 +81,7 @@ pub fn hills(networks: &[WifiNetwork], band: Band) -> Vec<Hill> {
                 reach: reach / (to - from),
                 signal: f32::from(n.signal_pct) / 100.0,
                 own: n.own,
+                name: n.ssid.clone(),
             }
         })
         .collect();
@@ -176,9 +184,9 @@ pub struct SpectrumScene {
 fn camera(aspect: f32) -> Camera {
     let fov = 0.36_f32;
     let half_tan = (fov / 2.0).tan();
-    let distance = ((HALF + 0.35) / (half_tan * aspect)).max(1.62 / half_tan);
-    let target = vec3(0.0, 0.82, 0.0);
-    let pitch = 0.33_f32;
+    let distance = ((HALF + 0.35) / (half_tan * aspect)).max(1.72 / half_tan);
+    let target = vec3(0.0, 1.16, 0.0);
+    let pitch = 0.27_f32;
     let eye = target + distance * vec3(0.0, pitch.sin(), pitch.cos());
     Camera { eye, target, fov, near: distance - 7.0, far: distance + 8.0 }
 }
@@ -200,7 +208,7 @@ impl Scene for SpectrumScene {
         if *built != state.hills {
             let mut meshes = self.meshes.borrow_mut();
             for (index, hill) in state.hills.iter().enumerate() {
-                let mesh = hill_mesh(hill.reach * HALF * 2.0, hill.signal * 2.0, 0.2);
+                let mesh = hill_mesh(hill.reach * HALF * 2.0, hill.signal * TALLEST, 0.2);
                 match meshes.get_mut(index) {
                     Some(slot) => slot.replace(mesh),
                     None => meshes.push(MeshSlot::new(mesh)),
@@ -219,8 +227,8 @@ impl Scene for SpectrumScene {
             lights: [LightSpec::default(); MAX_PACKETS],
             ground: GroundSpec { half: vec2(6.8, 2.9), things: [Vec4::ZERO; 4] },
             bars: [0.0; 12],
-            shadow_center: vec3(0.0, 0.8, 0.0),
-            shadow_half: vec2(5.6, 2.8),
+            shadow_center: vec3(0.0, 1.0, 0.0),
+            shadow_half: vec2(5.6, 3.1),
         }
     }
 
@@ -359,31 +367,54 @@ impl Spectrum {
         self.painter.release();
     }
 
-    /// Where a channel is on the axis, as a share of the width.
-    pub fn channel_x(&self, channel: u32, width: f32, height: f32) -> f32 {
+    /// Where the number of a channel goes: on the table, in front of all the hills.
+    pub fn channel_spot(&self, channel: u32, width: f32, height: f32) -> (f32, f32) {
         let at = channel_place(self.band, channel as f32);
         if self.is_flat() {
-            0.02 + at * 0.96
-        } else {
-            let count = self.state.hills.len();
-            let front = row(count.max(1) - 1, count) + 0.35;
-            project(width / height, vec3((at * 2.0 - 1.0) * HALF, 0.0, front)).0
+            return ((0.02 + at * 0.96) * width, height - FLAT_FOOT + 4.0);
         }
+        let count = self.state.hills.len();
+        let front = row(count.max(1) - 1, count) + 0.24;
+        let (x, y) = project(width / height, vec3((at * 2.0 - 1.0) * HALF, 0.0, front));
+        (x * width, y * height)
+    }
+
+    /// Names above the hills, own network first; one that would cover another is left out.
+    pub fn names(&self, width: f32, height: f32) -> Vec<(&Hill, f32, f32)> {
+        let count = self.state.hills.len();
+        let mut order: Vec<usize> = (0..count).filter(|i| !self.state.hills[*i].name.is_empty()).collect();
+        order.sort_by_key(|i| !self.state.hills[*i].own);
+        let mut placed: Vec<(&Hill, f32, f32)> = Vec::new();
+        for index in order {
+            let hill = &self.state.hills[index];
+            let (x, y) = if self.is_flat() {
+                let top = height - FLAT_FOOT - (height - FLAT_FOOT - FLAT_HEAD) * hill.signal;
+                ((0.02 + hill.at * 0.96) * width, top)
+            } else {
+                let top = vec3((hill.at * 2.0 - 1.0) * HALF, hill.signal * TALLEST, row(index, count));
+                let (x, y) = project(width / height, top);
+                (x * width, y * height)
+            };
+            if placed.iter().all(|(_, px, py)| (px - x).abs() > NAME_WIDTH || (py - y).abs() > 21.0) {
+                placed.push((hill, x, y));
+            }
+        }
+        placed
     }
 }
 
 fn paint_flat(state: &State, theme: &Theme, bounds: Bounds<Pixels>, window: &mut Window) {
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    let base = h - 14.0;
+    let base = h - FLAT_FOOT;
     let at = |x: f32, y: f32| point(bounds.origin.x + px(x), bounds.origin.y + px(y));
     for share in [0.25, 0.5, 0.75, 1.0] {
-        let line = Bounds::new(at(0.0, base - (h - 40.0) * share), gpui::size(px(w), px(1.)));
+        let line = Bounds::new(at(0.0, base - (base - FLAT_HEAD) * share), gpui::size(px(w), px(1.)));
         window.paint_quad(gpui::fill(line, theme.line));
     }
     for hill in &state.hills {
         let color: Hsla = if hill.own { theme.series[1] } else { theme.dim };
         let (middle, half) = (w * (0.02 + hill.at * 0.96), w * 0.96 * hill.reach);
-        let height = (h - 40.0) * hill.signal * state.grown;
+        let height = (base - FLAT_HEAD) * hill.signal * state.grown;
         let points: Vec<_> = (0..=48)
             .map(|i| {
                 let x = -(std::f32::consts::PI * i as f32 / 48.0).cos();

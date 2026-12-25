@@ -749,7 +749,9 @@ impl Model {
                     Ok(access) => {
                         let (tone, text) = match access.password {
                             Password::Saved(password) => {
-                                cx.write_to_clipboard(ClipboardItem::new_string(password));
+                                if !this.demo {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(password));
+                                }
                                 (
                                     Tone::Good,
                                     cx.tr(
@@ -832,7 +834,7 @@ impl Model {
     pub fn change_view(&mut self, change: impl FnOnce(&mut ViewSettings), cx: &mut Context<Self>) {
         change(&mut self.view);
         if let (Some(file), Ok(bytes)) = (self.view_file.clone(), serde_json::to_vec(&self.view)) {
-            cx.background_spawn(async move {
+            cx.background_executor().spawn(async move {
                 let draft = file.with_extension("tmp");
                 std::fs::write(&draft, bytes).and_then(|()| std::fs::rename(&draft, &file)).ok();
             })
@@ -862,7 +864,11 @@ impl Model {
             let result = job.await;
             this.update(cx, |this, cx| {
                 this.update = match result {
-                    Ok(Some(update)) => UpdateState::Available(update),
+                    Ok(Some(mut update)) => {
+                        // A portable copy is replaced by hand: its page opens instead.
+                        update.installable &= this.demo || crate::sys::is_installed();
+                        UpdateState::Available(update)
+                    }
                     Ok(None) => UpdateState::Latest,
                     Err(_) if quietly => before,
                     Err(error) => UpdateState::Failed(error),
@@ -901,9 +907,15 @@ impl Model {
                 .detach();
             }
             UpdateState::Ready(_, file) if !self.demo => {
-                // The installer closes and replaces this program.
-                cx.open_with_system(file);
-                cx.quit();
+                // The installer waits for this program to close, replaces it and starts it again.
+                match crate::sys::start_installer(file) {
+                    Ok(()) => cx.quit(),
+                    Err(error) => {
+                        self.engine.log("update", &format!("the installer did not start: {error}"));
+                        self.update = UpdateState::Failed(Error::Failed);
+                        cx.notify();
+                    }
+                }
             }
             UpdateState::Checking | UpdateState::Downloading(..) | UpdateState::Ready(..) => {}
             _ => self.check_update(false, cx),
@@ -985,7 +997,10 @@ impl Model {
     }
 
     pub fn copy(&mut self, text: String, said: &'static str, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        // The demo leaves the clipboard of whoever tries it alone.
+        if !self.demo {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
         self.toast(Tone::Good, said, cx);
     }
 

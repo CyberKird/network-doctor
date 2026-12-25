@@ -103,7 +103,9 @@ impl Bench {
             return;
         }
         match mode.as_str() {
-            "flow" => {
+            // The real test reports ten times per second.
+            "flow" if (time * 10.0) as usize != bench.tabs => {
+                bench.tabs = (time * 10.0) as usize;
                 let flow = Flow { mbps: 300.0, down: true };
                 shell.stage.update(cx, |s, cx| {
                     s.set_visible(true, window, cx);

@@ -16,10 +16,7 @@ use std::{
     f32::consts::PI,
 };
 
-pub const COMPUTER: usize = 0;
-pub const ROUTER: usize = 1;
-pub const PROVIDER: usize = 2;
-pub const INTERNET: usize = 3;
+const INTERNET: usize = 3;
 /// Where each thing stands, left to right.
 pub const PLACES: [f32; 4] = [-4.35, -1.55, 1.35, 4.25];
 const GLOBE: usize = 4;
@@ -423,9 +420,18 @@ impl Scene for MapScene {
     fn frame(&self, aspect: f32, packet_lights: usize) -> FrameSpec {
         let state = self.state.borrow();
         let mut lights = [LightSpec::default(); MAX_PACKETS];
-        if packet_lights > 0 && !state.packets.is_empty() {
-            let paths = std::array::from_fn(|i| link(i, state.unplugged[i]).path);
-            for (light, packet) in lights.iter_mut().zip(&state.packets).take(packet_lights) {
+        let loose = state.unplugged.iter().position(|out| *out > 0.0);
+        if packet_lights > 0 && (loose.is_some() || !state.packets.is_empty()) {
+            let paths: [Vec<Vec3>; 3] = std::array::from_fn(|i| link(i, state.unplugged[i]).path);
+            let mut free = lights.iter_mut().take(packet_lights);
+            // The break has its own light, so the eye finds it first.
+            if let Some((index, light)) = loose.zip(free.next()) {
+                *light = LightSpec {
+                    place: packet_place(state.first_link, &paths, index as f32 + 0.98) + Vec3::Y * 0.12,
+                    color: state.color(Health::Bad) * state.unplugged[index] * 1.5,
+                };
+            }
+            for (light, packet) in free.zip(&state.packets) {
                 *light = LightSpec {
                     place: packet_place(state.first_link, &paths, packet.at) + Vec3::Y * 0.09,
                     color: state.color(packet.health) * packet.strength,

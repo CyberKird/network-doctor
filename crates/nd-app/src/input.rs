@@ -31,6 +31,12 @@ actions!(
     ]
 );
 
+macro_rules! command {
+    ($key:literal) => {
+        if cfg!(target_os = "macos") { concat!("cmd-", $key) } else { concat!("ctrl-", $key) }
+    };
+}
+
 pub fn keys() -> Vec<KeyBinding> {
     let context = Some("TextInput");
     vec![
@@ -40,10 +46,10 @@ pub fn keys() -> Vec<KeyBinding> {
         KeyBinding::new("right", Right, context),
         KeyBinding::new("shift-left", SelectLeft, context),
         KeyBinding::new("shift-right", SelectRight, context),
-        KeyBinding::new("secondary-a", SelectAll, context),
-        KeyBinding::new("secondary-v", Paste, context),
-        KeyBinding::new("secondary-c", Copy, context),
-        KeyBinding::new("secondary-x", Cut, context),
+        KeyBinding::new(command!("a"), SelectAll, context),
+        KeyBinding::new(command!("v"), Paste, context),
+        KeyBinding::new(command!("c"), Copy, context),
+        KeyBinding::new(command!("x"), Cut, context),
         KeyBinding::new("home", Home, context),
         KeyBinding::new("end", End, context),
     ]

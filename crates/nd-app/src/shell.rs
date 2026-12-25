@@ -9,7 +9,7 @@ use crate::{
         map::{Health, LinkKind},
         stage::{Flow, Line, Stage},
     },
-    screens::{Page, SIDE},
+    screens::{MARGIN, Page, SIDE},
     text::{ActiveLang as _, Lang},
     theme::{ActiveTheme as _, BODY, FONT},
     ui::{self, Kind, button, focus_ring, icon, snappy},
@@ -41,9 +41,12 @@ pub fn keys() -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-tab", NextScreen, None),
         KeyBinding::new("ctrl-shift-tab", PreviousScreen, None),
     ];
-    for index in 0..Screen::ALL.len() {
-        keys.push(KeyBinding::new(&format!("secondary-{}", index + 1), GoTo(index), None));
-    }
+    let numbers = if cfg!(target_os = "macos") {
+        ["cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9"]
+    } else {
+        ["ctrl-1", "ctrl-2", "ctrl-3", "ctrl-4", "ctrl-5", "ctrl-6", "ctrl-7", "ctrl-8", "ctrl-9"]
+    };
+    keys.extend(numbers.into_iter().enumerate().map(|(i, key)| KeyBinding::new(key, GoTo(i), None)));
     keys
 }
 
@@ -156,7 +159,11 @@ impl Shell {
         let shown = matches!(screen, Screen::Home | Screen::Repair | Screen::Speed);
         let used = window.is_window_active() || model.speed.running || self.bench.is_some();
         let seen = window.is_visible() && shown;
-        self.stage.update(cx, |s, cx| s.set_visible(seen && used, window, cx));
+        let saving = cx.power_mode() == gpui::PowerMode::LowPower;
+        self.stage.update(cx, |s, cx| {
+            s.set_saving_power(saving, cx);
+            s.set_visible(seen && used, window, cx);
+        });
         if !shown {
             self.stage.read(cx).release();
         }
@@ -250,10 +257,12 @@ impl Shell {
         let t = cx.theme();
         let lang = cx.lang();
         let model = self.model.clone();
+        // At home the main buttons are at the bottom, and a message must not cover them.
+        let bottom = if model.read(cx).screen == Screen::Home { 122. } else { 20. };
         div()
             .absolute()
-            .right(px(20.))
-            .bottom(px(20.))
+            .right(px(MARGIN))
+            .bottom(px(bottom))
             .flex()
             .flex_col()
             .items_end()
@@ -497,7 +506,7 @@ impl Navigation {
 pub fn screen_name(screen: Screen, lang: Lang) -> (&'static str, &'static str) {
     match screen {
         Screen::Home => ("home", lang.pick("Home", "Acasă")),
-        Screen::Diagnostics => ("diagnostics", "Diagnostic"),
+        Screen::Diagnostics => ("diagnostics", lang.pick("Diagnostics", "Diagnostic")),
         Screen::Repair => ("repair", lang.pick("Fix my internet", "Repară-mi netul")),
         Screen::Speed => ("speed", lang.pick("Speed", "Viteză")),
         Screen::Wifi => ("wifi", "Wi-Fi"),

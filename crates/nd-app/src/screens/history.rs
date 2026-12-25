@@ -1,4 +1,4 @@
-use super::Page;
+use super::{NARROW, Page, room};
 use crate::{
     chart::{Band, ChartData, Series},
     model::Model,
@@ -6,13 +6,13 @@ use crate::{
     theme::{ActiveTheme as _, Theme},
     ui::{self, button, dim, figures, heading, icon, panel, problem, row, segmented, strong, toggle},
 };
-use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px};
+use gpui::{AnyElement, Context, IntoElement, Window, div, prelude::*, px};
 use nd_core::{MonitorState, MonitorWarning, Outage, Range, Severity, SpeedSource, now};
 
 const DAY: i64 = 86_400_000;
 
 impl Page {
-    pub(super) fn history(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn history(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let (t, lang) = (cx.theme(), cx.lang());
         self.fill_charts(&t, lang, cx);
         let model = self.model.read(cx);
@@ -60,7 +60,7 @@ impl Page {
             problem(text, None, cx).into_any_element()
         }));
         parts.push(self.monitor_switch(lang, cx));
-        parts.push(self.latency_panel(lang, cx));
+        parts.push(self.latency_panel(room(window).0 < NARROW, lang, cx));
         parts.push(self.outage_panel(lang, cx));
         parts.push(self.speed_panel(lang, cx));
         self.scrolling(parts)
@@ -90,7 +90,7 @@ impl Page {
         panel(cx).child(row(strong(name), note, control, true, cx)).into_any_element()
     }
 
-    fn latency_panel(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
+    fn latency_panel(&self, narrow: bool, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let t = cx.theme();
         let model = self.model.read(cx);
         let entity = self.model.clone();
@@ -129,6 +129,14 @@ impl Page {
                 .child(div().w(px(14.)).h(px(3.)).rounded_full().bg(color))
                 .child(dim(name, cx))
         };
+        let keys = || {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(16.))
+                .child(key(t.series[1], "Internet"))
+                .child(key(t.series[0], "Router"))
+        };
         panel(cx)
             .px(px(18.))
             .pt(px(12.))
@@ -140,10 +148,10 @@ impl Page {
                     .items_center()
                     .gap(px(16.))
                     .child(heading(lang.pick("Response times", "Timpi de răspuns")))
-                    .child(key(t.series[1], "Internet"))
-                    .child(key(t.series[0], "Router"))
+                    .when(!narrow, |d| d.child(keys()))
                     .child(div().ml_auto().child(choose)),
             )
+            .when(narrow, |d| d.child(keys()))
             .child(body)
             .into_any_element()
     }

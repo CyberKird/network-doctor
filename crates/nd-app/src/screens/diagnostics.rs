@@ -1,18 +1,19 @@
-use super::Page;
+use super::{NARROW, Page, room};
 use crate::{
     report,
     text::{self, ActiveLang as _, Lang},
     theme::{ActiveTheme as _, MONO},
     ui::{self, Kind, button, dim, figures, heading, icon, panel, problem, strong},
 };
-use gpui::{AnyElement, Context, Hsla, IntoElement, SharedString, div, prelude::*, px, relative};
+use gpui::{AnyElement, Context, Hsla, IntoElement, SharedString, Window, div, prelude::*, px, relative};
 use nd_core::{DiagnosisStep, Reading, Target, Verdict, now};
 
 const TARGETS: [Target; 4] = [Target::Router, Target::Cloudflare, Target::Google, Target::Website];
 
 impl Page {
-    pub(super) fn diagnostics(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn diagnostics(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let lang = cx.lang();
+        let narrow = room(window).0 < NARROW;
         let model = self.model.read(cx);
         let run = &model.diagnosing.result;
         let found = run.value.as_ref();
@@ -50,10 +51,11 @@ impl Page {
         parts.push(
             div()
                 .flex()
+                .when(narrow, |d| d.flex_col())
+                .when(!narrow, |d| d.items_start())
                 .gap(px(16.))
-                .items_start()
-                .child(self.readings(lang, cx))
-                .child(self.dns_panel(lang, cx))
+                .child(self.readings(narrow, lang, cx))
+                .child(self.dns_panel(narrow, lang, cx))
                 .into_any_element(),
         );
         parts.push(self.ip_panel(lang, cx));
@@ -61,7 +63,7 @@ impl Page {
     }
 
     /// While it runs, rows fill as answers come in; before that they keep their place.
-    fn readings(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
+    fn readings(&self, narrow: bool, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let t = cx.theme();
         let model = self.model.read(cx);
         let run = &model.diagnosing.result;
@@ -131,8 +133,7 @@ impl Page {
             dim(format!("{} {at}", lang.pick("Run at", "Rulat la")), cx)
         });
         panel(cx)
-            .flex_grow(1.45)
-            .flex_basis(px(0.))
+            .when(!narrow, |d| d.flex_grow(1.45).flex_basis(px(0.)))
             .min_w_0()
             .px(px(18.))
             .pt(px(14.))
@@ -227,7 +228,7 @@ impl Page {
             .into_any_element()
     }
 
-    fn dns_panel(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
+    fn dns_panel(&self, narrow: bool, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let t = cx.theme();
         let model = self.model.read(cx);
         let rows = &model.dns_rows;
@@ -279,8 +280,7 @@ impl Page {
                 )
         };
         panel(cx)
-            .flex_1()
-            .flex_basis(px(0.))
+            .when(!narrow, |d| d.flex_1().flex_basis(px(0.)))
             .min_w_0()
             .px(px(18.))
             .pt(px(10.))

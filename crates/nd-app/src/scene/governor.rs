@@ -169,10 +169,6 @@ impl Governor {
         self.tier
     }
 
-    pub fn preference(&self) -> Preference {
-        self.preference
-    }
-
     pub fn set_preference(&mut self, preference: Preference) {
         self.preference = preference;
         match preference {
@@ -187,14 +183,15 @@ impl Governor {
         self.restart_window();
     }
 
-    pub fn set_saving_power(&mut self, saving: bool) {
-        if self.machine.saving_power != saving {
-            self.machine.saving_power = saving;
-            if self.preference == Preference::Auto {
-                self.tier = self.tier.min(self.machine.ceiling());
-                self.restart_window();
-            }
+    /// Whether the tier changed.
+    pub fn set_saving_power(&mut self, saving: bool) -> bool {
+        self.machine.saving_power = saving;
+        if self.preference != Preference::Auto || self.tier <= self.machine.ceiling() {
+            return false;
         }
+        self.tier = self.machine.ceiling();
+        self.restart_window();
+        true
     }
 
     /// The 3D could not be drawn at all.
@@ -206,7 +203,10 @@ impl Governor {
     /// Draw the 3D on every n-th refresh.
     pub fn divisor(&self, refresh: f32) -> u32 {
         let fps = 1000.0 / refresh.max(1.0);
-        let wanted = self.tier.quality().min_fps;
+        // Without a graphics chip every frame of the window is work for the processor, and an even
+        // 30 looks better than an uneven 60.
+        let drawn_by_cpu = self.machine.software_gpu && self.tier == Tier::Flat;
+        let wanted = if drawn_by_cpu { 30.0 } else { self.tier.quality().min_fps };
         if wanted.is_finite() { ((fps / wanted) as u32).max(1) } else { 1 }
     }
 
@@ -369,5 +369,7 @@ mod tests {
         assert_eq!(governor.divisor(1000.0 / 144.0), 2);
         assert_eq!(governor.divisor(1000.0 / 240.0), 4);
         assert_eq!(Governor::new(Preference::High, GAMING, None).divisor(4.17), 1);
+        let software = Governor::new(Preference::Auto, Machine { software_gpu: true, ..GAMING }, None);
+        assert_eq!(software.divisor(1000.0 / 60.0), 2);
     }
 }

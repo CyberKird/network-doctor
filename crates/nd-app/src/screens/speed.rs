@@ -42,7 +42,9 @@ impl Page {
                     .into_any_element(),
             ],
             cx,
-        );
+        )
+        // The line about slow connections comes later and must not push the map down.
+        .min_h(px(78.));
         let bar = div().h(px(3.)).when(run.running, |d| {
             d.child(ui::progress("speed-progress", step.map_or(0.02, share), cx))
         });
@@ -177,7 +179,12 @@ impl Page {
                     .mt(px(8.))
                     .child(lang.pick("could not be measured", "nu s-a putut măsura"))
                     .into_any_element(),
-                None => div().into_any_element(),
+                None if run.running => div().into_any_element(),
+                None => div()
+                    .mt(px(8.))
+                    .text_color(t.dim)
+                    .child(lang.pick("Not measured yet", "Nemăsurată încă"))
+                    .into_any_element(),
             };
             panel(cx)
                 .flex_1()
@@ -202,17 +209,21 @@ impl Page {
             (lang.pick("Downloading", "La descărcare"), done.and_then(|r| r.download_ms)),
             (lang.pick("Uploading", "La încărcare"), done.and_then(|r| r.upload_ms)),
         ];
-        let longest = bars.iter().filter_map(|b| b.1).fold(1.0, f32::max);
+        let measured = longest_of(&bars);
+        let longest = measured.unwrap_or(1.0).max(1.0);
         let idle = bars[0].1;
         let response = panel(cx)
-            .flex_1()
+            .flex_grow(1.35)
             .flex_basis(px(0.))
             .min_w_0()
             .h(px(164.))
             .p(px(18.))
             .gap(px(10.))
             .child(strong(lang.pick("Response time", "Timp de răspuns")).text_color(t.dim))
-            .children(bars.map(|(name, ms)| {
+            .when(measured.is_none() && !run.running, |d| {
+                d.gap(px(8.)).child(div().text_color(t.dim).child(lang.pick("Not measured yet", "Nemăsurat încă")))
+            })
+            .children(bars.into_iter().filter(|_| measured.is_some() || run.running).map(|(name, ms)| {
                 let waits = ms.zip(idle).is_some_and(|(ms, idle)| ms - idle >= 60.0);
                 let time = ms.map_or_else(String::new, |ms| format!("{} ms", text::ms(ms, lang)));
                 div()
@@ -220,7 +231,7 @@ impl Page {
                     .items_center()
                     .gap(px(10.))
                     .text_size(px(14.))
-                    .child(div().w(px(96.)).flex_none().whitespace_nowrap().child(name))
+                    .child(div().w(px(94.)).flex_none().whitespace_nowrap().child(name))
                     .child(
                         div().flex_1().h(px(6.)).rounded_full().bg(t.sunken).child(
                             div()
@@ -254,6 +265,10 @@ impl Page {
             .child(response)
             .into_any_element()
     }
+}
+
+fn longest_of(bars: &[(&str, Option<f32>)]) -> Option<f32> {
+    bars.iter().filter_map(|b| b.1).reduce(f32::max)
 }
 
 /// How far the whole test is.

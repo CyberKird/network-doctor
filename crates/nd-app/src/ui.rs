@@ -2,7 +2,7 @@
 
 use crate::theme::{ActiveTheme as _, BODY, HEADING, SMALL, TITLE, Theme, tabular};
 use gpui::{
-    AnyElement, App, AssetSource, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla,
+    AnimationExt as _, AnyElement, App, AssetSource, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla,
     IntoElement, Role, SharedString, SpringAnimation, SpringConfig, Stateful,
     StyleRefinement, Svg, Toggled, Window, div, point, prelude::*, px, svg,
 };
@@ -156,29 +156,6 @@ impl Button {
     }
 }
 
-/// Text that acts like a link.
-pub fn link(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    cx: &App,
-    handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let t = cx.theme();
-    div()
-        .id(id)
-        .role(Role::Link)
-        .tab_index(0)
-        .flex_none()
-        .rounded(px(3.))
-        .text_color(t.good)
-        .underline()
-        .cursor_pointer()
-        .hover(|s| s.opacity(0.8))
-        .focus_visible(focus_ring(&t, t.bg))
-        .child(label.into())
-        .on_click(handler)
-}
-
 pub fn panel(cx: &App) -> Div {
     let t = cx.theme();
     div().flex().flex_col().rounded(px(12.)).bg(t.panel).border_1().border_color(t.line)
@@ -244,7 +221,7 @@ pub fn screen_head(
                 .flex_col()
                 .min_w_0()
                 .gap(px(4.))
-                .child(title(name).role(Role::Heading))
+                .child(title(name).id("heading").role(Role::Heading))
                 .when(!note.is_empty(), |d| {
                     d.child(
                         div()
@@ -259,15 +236,15 @@ pub fn screen_head(
 }
 
 /// Choices side by side, with a piece that slides under the chosen one.
-pub fn segmented<T: Copy + PartialEq + 'static>(
+pub fn segmented<T: Copy + PartialEq + 'static, F: Fn(T, &mut Window, &mut App) + Clone + 'static>(
     id: &'static str,
     name: &'static str,
     width: f32,
     choices: &[(T, &'static str)],
     chosen: T,
     cx: &App,
-    handler: impl Fn(T, &mut Window, &mut App) + Clone + 'static,
-) -> impl IntoElement + use<T> {
+    handler: F,
+) -> impl IntoElement + use<T, F> {
     let t = cx.theme();
     let at = choices.iter().position(|(v, _)| *v == chosen).unwrap_or(0);
     let step = (width - 6.0) / choices.len() as f32;
@@ -441,7 +418,7 @@ pub fn problem(text: impl Into<SharedString>, action: Option<AnyElement>, cx: &A
         .rounded(px(10.))
         .bg(t.bad.opacity(0.1))
         .child(icon("warn", 18.0, t.bad))
-        .child(div().flex_1().line_height(px(21.)).child(text.into()))
+        .child(div().flex_1().min_w_0().line_height(px(21.)).child(text.into()))
         .children(action)
 }
 

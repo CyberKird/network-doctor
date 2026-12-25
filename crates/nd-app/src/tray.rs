@@ -246,7 +246,7 @@ mod win {
                 let inside = (8.5 - away).clamp(0.0, 1.0);
                 for c in 0..3 {
                     let under = f32::from(pixel[c]) * (1.0 - ring) + 255.0 * ring;
-                    pixel[c] = (under * (1.0 - inside) + f32::from(color[c]) * inside) as u8;
+                    pixel[c] = (under * (1.0 - inside) + color[c] as f32 * inside) as u8;
                 }
                 pixel[3] = pixel[3].max((ring * 255.0) as u8);
             }

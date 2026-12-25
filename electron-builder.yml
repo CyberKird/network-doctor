@@ -1,6 +1,6 @@
 appId: com.cyberkird.networkdoctor
 productName: Network Doctor
-copyright: MIT
+copyright: Copyright (C) 2026 CyberKird. GPL-3.0-or-later
 
 # One hyphenated name for every target. GitHub turns spaces in asset names into
 # dots, and the update manifests (latest*.yml) must name the file exactly as it

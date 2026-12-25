@@ -387,6 +387,7 @@ impl Page {
                     .child(
                         div()
                             .flex_1()
+                            .min_w_0()
                             .text_size(px(14.))
                             .line_height(px(20.))
                             .child(text),

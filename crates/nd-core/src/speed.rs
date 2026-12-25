@@ -106,7 +106,7 @@ fn stream(meter: &Meter, mut request: impl FnMut() -> Result<(), Error>) {
     }
 }
 
-fn download(agent: &Agent, server: &str, meter: &Meter) {
+fn download(agent: &Agent, server: &str, meter: &Meter, _index: usize) {
     let mut buffer = vec![0; 64 * 1024];
     stream(meter, || {
         let url = format!("{server}/__down?bytes={REQUEST}");
@@ -147,8 +147,11 @@ impl Read for Payload<'_> {
 
 /// Counts only what the server confirmed: the system takes megabytes off our
 /// hands at once, whatever the line does.
-fn upload(agent: &Agent, server: &str, meter: &Meter) {
-    let mut size = UPLOAD_MIN;
+fn upload(agent: &Agent, server: &str, meter: &Meter, index: usize) {
+    // Different sizes, or the streams fall into step: they would all wait for
+    // their confirmation at the same moment, with the line idle.
+    let smallest = UPLOAD_MIN + UPLOAD_MIN * 3 / 4 * index as u64;
+    let mut size = smallest;
     stream(meter, || {
         let started = Instant::now();
         let mut payload = Payload { left: size, meter };
@@ -167,7 +170,7 @@ fn upload(agent: &Agent, server: &str, meter: &Meter) {
         // Aim for half a second each: long enough to fill the line, short
         // enough that what is unfinished at the end does not matter.
         let next = size as f64 * 0.5 / started.elapsed().as_secs_f64().max(0.01);
-        size = (next as u64).clamp(size / 2, size * 4).clamp(UPLOAD_MIN, UPLOAD_MAX);
+        size = (next as u64).clamp(size / 2, size * 4).clamp(smallest, UPLOAD_MAX);
         Ok(())
     });
 }
@@ -222,8 +225,9 @@ fn run(
     let mut open = |count: usize| {
         while streams.len() < count {
             let (meter, agent, server) = (meter.clone(), agent.clone(), server.to_owned());
+            let index = streams.len();
             let work = if phase == SpeedPhase::Upload { upload } else { download };
-            streams.push(thread::spawn(move || work(&agent, &server, &meter)));
+            streams.push(thread::spawn(move || work(&agent, &server, &meter, index)));
         }
         streams.iter().all(thread::JoinHandle::is_finished)
     };
@@ -257,13 +261,19 @@ fn watch(
     open: &mut dyn FnMut(usize) -> bool,
 ) -> Result<(f32, bool), Error> {
     let started = Instant::now();
-    let mut streams = 1;
+    // A piece that is uploaded has to be confirmed, which takes a round trip. A
+    // second one uses the line meanwhile, or a slow line would look slower still.
+    let first = if phase == SpeedPhase::Upload { 2 } else { 1 };
+    let mut streams = first;
     let mut warmup = WARMUP;
     let mut shortest = SHORTEST;
     let mut warm: Option<(u64, u64)> = None;
     let mut settling = Settling::default();
     let mut smooth: Option<f32> = None;
     let mut shown = (0, 0);
+    // An upload grows in whole pieces. Between two of them the figure stands
+    // still, which does not mean that it has settled.
+    let mut arrivals = 0;
     loop {
         let gave_up = open(streams);
         let cancelled = cx.sleep(TICK).is_err();
@@ -291,7 +301,7 @@ fn watch(
         if warm.is_none() && elapsed >= warmup && total.0 > 0 {
             warm = Some(total);
         }
-        if streams == 1 && elapsed < SHORTEST && figure.is_some_and(|f| f > FAST_MBPS) {
+        if streams == first && elapsed < SHORTEST && figure.is_some_and(|f| f > FAST_MBPS) {
             streams = STREAMS;
             // The new ones need their own run-up.
             warmup = warmup.max(elapsed + Duration::from_millis(800));
@@ -303,6 +313,7 @@ fn watch(
             let now = mbps(total.0 - shown.0, Duration::from_micros(total.1 - shown.1));
             smooth = Some(smooth.map_or(now, |s| s * 0.7 + now * 0.3));
             shown = total;
+            arrivals += 1;
         }
         // A slow line gets the time it needs, and the bar should not claim otherwise.
         let end = if elapsed < shortest { shortest } else { (elapsed + Duration::from_secs(2)).min(LONGEST) };
@@ -315,7 +326,7 @@ fn watch(
         });
 
         if let Some(f) = figure
-            && (elapsed >= LONGEST || settling.done(elapsed, f) && elapsed >= shortest)
+            && (elapsed >= LONGEST || settling.done(elapsed, f) && arrivals >= 10 && elapsed >= shortest)
         {
             return Ok((f, false));
         }
@@ -468,8 +479,7 @@ mod tests {
                         took.as_secs_f32()
                     );
                     assert!(close(r.download_mbps, mbps, 0.12), "down {} for {mbps}", r.download_mbps);
-                    // Waiting for the answer costs a round trip per piece, as on any real line.
-                    assert!(up < mbps * 1.1 && up > mbps * 0.6, "up {up} for {mbps}");
+                    assert!(close(up, mbps, 0.15), "up {up} for {mbps}");
                     assert!(!r.interrupted);
                 });
             }

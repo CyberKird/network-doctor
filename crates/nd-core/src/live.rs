@@ -48,3 +48,61 @@ fn live_speed() {
         println!("probe v6={v6}: {:?} Mb/s, {} bytes in {:?}", r.mbps, r.bytes, t.elapsed());
     }
 }
+
+/// CPU time this process has used, user and system together.
+#[cfg(windows)]
+fn cpu_time() -> std::time::Duration {
+    use windows_sys::Win32::{
+        Foundation::FILETIME,
+        System::Threading::{GetCurrentProcess, GetProcessTimes},
+    };
+    unsafe {
+        let mut t: [FILETIME; 4] = std::mem::zeroed();
+        let [a, b, kernel, user] = &mut t;
+        GetProcessTimes(GetCurrentProcess(), a, b, kernel, user);
+        let ticks = |f: &FILETIME| u64::from(f.dwHighDateTime) << 32 | u64::from(f.dwLowDateTime);
+        std::time::Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)
+    }
+}
+
+/// What the monitor costs in the tray. ND_MINUTES sets how long to look.
+#[cfg(windows)]
+#[test]
+#[ignore = "takes minutes, uses the real network"]
+fn live_monitor() {
+    use std::time::Duration;
+
+    let dir = crate::test_dir("live-monitor");
+    let engine = crate::Engine::start(crate::StartOptions { data_dir: Some(dir.to_path_buf()) });
+    let events = engine.events();
+    engine.update_settings(|s| s.monitor.enabled = true);
+    std::thread::sleep(Duration::from_secs(25));
+    while let Ok(e) = events.try_recv() {
+        if let crate::Event::Monitor(s) = e {
+            println!(
+                "{:?} measuring={} speed={:?} spent={} MB",
+                s.state, s.measuring, s.speed, s.data_today_mb
+            );
+            println!("  {:?}", s.sample);
+        }
+    }
+    let minutes: u64 = std::env::var("ND_MINUTES").ok().and_then(|m| m.parse().ok()).unwrap_or(5);
+    let before = cpu_time();
+    std::thread::sleep(Duration::from_secs(minutes * 60));
+    let used = cpu_time() - before;
+    println!(
+        "CPU in {minutes} min: {used:?} = {:.4}% of one core",
+        used.as_secs_f64() / (minutes as f64 * 0.6)
+    );
+    println!("history: {:?}", block_on(engine.history(crate::Range::Day)).unwrap().latency.last());
+    println!("report: {:?}", block_on(engine.report(1)));
+    println!(
+        "export: {:?}",
+        block_on(engine.export_log())
+            .map(|p| std::fs::read_to_string(&p).inspect(|_| drop(std::fs::remove_file(&p))))
+    );
+    engine.shutdown();
+    for f in std::fs::read_dir(&*dir).unwrap().flatten() {
+        println!("{:?} {} bytes", f.file_name(), f.metadata().unwrap().len());
+    }
+}

@@ -1,17 +1,6 @@
-node_modules/
-out/
-release/
-dist/
+target/
 *.log
-.DS_Store
-.vscode/
-.idea/
-
-# Signing material must never be committed.
-*.pfx
-*.p12
 .env
 .env.*
-
-# TypeScript incremental build state
-*.tsbuildinfo
+*.pfx
+*.p12

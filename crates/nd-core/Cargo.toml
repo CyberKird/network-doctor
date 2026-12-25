@@ -1,0 +1,8 @@
+[package]
+name = "nd-core"
+description = "Network Doctor engine: probes, repairs, monitor, history"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

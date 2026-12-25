@@ -1,0 +1,11 @@
+[package]
+name = "network-doctor"
+description = "Network Doctor desktop app (GPUI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nd-core = { path = "../nd-core" }
+gpui = { path = "../../vendor/gpui/crates/gpui" }
+gpui_platform = { path = "../../vendor/gpui/crates/gpui_platform" }

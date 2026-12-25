@@ -1,21 +1,27 @@
 //! Network Doctor engine. No UI dependencies and no text for the user: every
 //! result is a number, an enum or an address, and the app words it. See API.md.
 
+mod autostart;
 mod boost;
 mod demo;
 mod diagnose;
 mod dns;
 mod engine;
+mod history;
 mod http;
 mod job;
-mod log;
-mod ping;
-mod repair;
-mod speed;
 #[cfg(test)]
 mod live;
+mod log;
+mod monitor;
+mod ping;
+mod repair;
+mod secret;
+mod speed;
+mod store;
 mod sys;
 mod types;
+mod update;
 mod wifi;
 
 pub use engine::{Engine, StartOptions, elevated_entry};

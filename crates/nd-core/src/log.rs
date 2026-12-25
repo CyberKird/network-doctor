@@ -37,11 +37,14 @@ fn write(folder: &Path, area: &str, detail: &str) {
     if fs::metadata(&file).is_ok_and(|m| m.len() > MAX_BYTES) {
         let _ = fs::rename(&file, folder.join("network-doctor.old.log"));
     }
-    let text: String = detail.lines().map(str::trim).collect::<Vec<_>>().join(" | ").chars().take(MAX_LINE).collect();
+    let text: String =
+        detail.lines().map(str::trim).collect::<Vec<_>>().join(" | ").chars().take(MAX_LINE).collect();
     // A full or read-only disk must not turn one error into two.
     let _ = fs::create_dir_all(folder)
         .and_then(|()| OpenOptions::new().create(true).append(true).open(&file))
-        .and_then(|mut f| writeln!(f, "{} [{area}] {text}", jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ")));
+        .and_then(|mut f| {
+            writeln!(f, "{} [{area}] {text}", jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ"))
+        });
 }
 
 #[cfg(test)]
@@ -57,7 +60,8 @@ mod tests {
         for _ in 0..400 {
             write(&folder, "test", &"x".repeat(5000));
         }
-        let sizes: Vec<_> = fs::read_dir(&*folder).unwrap().map(|f| f.unwrap().metadata().unwrap().len()).collect();
+        let sizes: Vec<_> =
+            fs::read_dir(&*folder).unwrap().map(|f| f.unwrap().metadata().unwrap().len()).collect();
         assert_eq!(sizes.len(), 2);
         assert!(sizes.iter().all(|s| *s < 300_000), "{sizes:?}");
     }

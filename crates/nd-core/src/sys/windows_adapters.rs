@@ -92,7 +92,8 @@ impl Device {
                 let p = list.open(&keyword).ok()?;
                 let mut choices = Vec::new();
                 if let Ok(values) = p.open("enum") {
-                    let names: Vec<_> = values.values().map(|v| v.map(|(n, _)| n).collect()).unwrap_or_default();
+                    let names: Vec<_> =
+                        values.values().map(|v| v.map(|(n, _)| n).collect()).unwrap_or_default();
                     choices.extend(names.into_iter().filter_map(|n| Some((n.clone(), text(&values, &n)?))));
                 }
                 Some(Param {
@@ -138,7 +139,10 @@ impl Device {
             let list = List(list);
             let mut info: SP_DEVINFO_DATA = zeroed();
             info.cbSize = size_of::<SP_DEVINFO_DATA>() as u32;
-            check(SetupDiOpenDeviceInfoW(list.0, wide(&self.instance).as_ptr(), null_mut(), 0, &mut info), "open")?;
+            check(
+                SetupDiOpenDeviceInfoW(list.0, wide(&self.instance).as_ptr(), null_mut(), 0, &mut info),
+                "open",
+            )?;
 
             // Enabling has to undo both: a switch for all hardware profiles, and one for this.
             let scopes: &[u32] = match state {
@@ -210,10 +214,20 @@ mod tests {
     fn show_devices() {
         for d in devices() {
             let params = d.params();
-            println!("{} | {} | {:?} disabled={} | {} settings", d.name, d.description, d.kind, d.disabled, params.len());
+            println!(
+                "{} | {} | {:?} disabled={} | {} settings",
+                d.name,
+                d.description,
+                d.kind,
+                d.disabled,
+                params.len()
+            );
             println!("  plan: {:?}", crate::boost::plan(&params));
             for p in params.iter().filter(|p| is_known(&p.keyword)) {
-                println!("  {} = {:?} (default {:?}, max {:?}) {:?}", p.keyword, p.current, p.default, p.max, p.choices);
+                println!(
+                    "  {} = {:?} (default {:?}, max {:?}) {:?}",
+                    p.keyword, p.current, p.default, p.max, p.choices
+                );
             }
         }
     }

@@ -9,7 +9,10 @@ use crate::{
     speed, sys,
 };
 
-fn show<T: std::fmt::Debug + Send + 'static, P: std::fmt::Debug + Send + 'static>(name: &str, job: Job<T, P>) {
+fn show<T: std::fmt::Debug + Send + 'static, P: std::fmt::Debug + Send + 'static>(
+    name: &str,
+    job: Job<T, P>,
+) {
     let started = Instant::now();
     let progress = job.progress();
     let result = block_on(job);
@@ -25,7 +28,10 @@ fn show<T: std::fmt::Debug + Send + 'static, P: std::fmt::Debug + Send + 'static
 #[ignore = "uses the real network"]
 fn live_checks() {
     show::<_, ()>("quick", spawn("t", |_| Ok(diagnose::quick(sys::default_route()))));
-    show("diagnose", spawn("t", |cx| diagnose::full(cx, sys::default_route()).map(|d| (d.verdict, d.readings))));
+    show(
+        "diagnose",
+        spawn("t", |cx| diagnose::full(cx, sys::default_route()).map(|d| (d.verdict, d.readings))),
+    );
     show("dns", spawn("t", dns::benchmark));
     show("wifi", spawn("t", |cx| sys::wifi(cx, false)));
     show("repair", spawn("t", |cx| diagnose::plan_repair(cx, sys::default_route(), || None)));

@@ -41,7 +41,8 @@ impl Client {
     fn open() -> Option<Self> {
         let (mut version, mut handle) = (0, null_mut());
         // Fails where the Wi-Fi service is not installed or not running.
-        (unsafe { WlanOpenHandle(2, null(), &mut version, &mut handle) } == ERROR_SUCCESS).then_some(Self(handle))
+        (unsafe { WlanOpenHandle(2, null(), &mut version, &mut handle) } == ERROR_SUCCESS)
+            .then_some(Self(handle))
     }
 
     fn interfaces(&self) -> Vec<(GUID, bool)> {
@@ -52,10 +53,13 @@ impl Client {
             }
             let list = Answer(list);
             let items = &raw const (*list.0).InterfaceInfo;
-            std::slice::from_raw_parts(items.cast::<WLAN_INTERFACE_INFO>(), (*list.0).dwNumberOfItems as usize)
-                .iter()
-                .map(|i| (i.InterfaceGuid, i.isState == wlan_interface_state_connected))
-                .collect()
+            std::slice::from_raw_parts(
+                items.cast::<WLAN_INTERFACE_INFO>(),
+                (*list.0).dwNumberOfItems as usize,
+            )
+            .iter()
+            .map(|i| (i.InterfaceGuid, i.isState == wlan_interface_state_connected))
+            .collect()
         }
     }
 
@@ -92,8 +96,10 @@ impl Client {
             }
             let list = Answer(list);
             let items = &raw const (*list.0).wlanBssEntries;
-            let items =
-                std::slice::from_raw_parts(items.cast::<WLAN_BSS_ENTRY>(), (*list.0).dwNumberOfItems as usize);
+            let items = std::slice::from_raw_parts(
+                items.cast::<WLAN_BSS_ENTRY>(),
+                (*list.0).dwNumberOfItems as usize,
+            );
             Ok(items
                 .iter()
                 .filter_map(|b| {

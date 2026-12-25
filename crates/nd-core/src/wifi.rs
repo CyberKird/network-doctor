@@ -54,7 +54,8 @@ pub fn advise(link: &WifiLink, networks: &[WifiNetwork]) -> Option<WifiAdvice> {
         .map(|c| (c, noise(networks, link.band, c)))
         .min_by(|a, b| a.1.total_cmp(&b.1))?;
     // A weak neighbour is not worth a trip into the router's settings.
-    (now >= 30.0 && best <= now * 0.7).then_some(WifiAdvice::BetterChannel { current: link.channel, suggested })
+    (now >= 30.0 && best <= now * 0.7)
+        .then_some(WifiAdvice::BetterChannel { current: link.channel, suggested })
 }
 
 pub fn sort(networks: &mut [WifiNetwork]) {
@@ -108,7 +109,11 @@ mod tests {
 
     #[test]
     fn suggests_the_free_channel() {
-        let around = [network(Band::Ghz2, 6, 70, false), network(Band::Ghz2, 1, 50, false), network(Band::Ghz5, 36, 90, false)];
+        let around = [
+            network(Band::Ghz2, 6, 70, false),
+            network(Band::Ghz2, 1, 50, false),
+            network(Band::Ghz5, 36, 90, false),
+        ];
         assert_eq!(
             advise(&link(Band::Ghz2, 6), &around),
             Some(WifiAdvice::BetterChannel { current: 6, suggested: 11 })

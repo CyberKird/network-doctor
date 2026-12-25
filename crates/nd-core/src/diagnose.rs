@@ -1,6 +1,5 @@
 use std::{
     net::{IpAddr, Ipv4Addr},
-    sync::mpsc,
     thread,
     time::Duration,
 };
@@ -21,7 +20,7 @@ fn tcp_online() -> bool {
 
 /// A router that ignores ping still has a page, a DNS service, or at least an
 /// address on the wire.
-fn router_present(route: &Route) -> bool {
+pub fn router_present(route: &Route) -> bool {
     let ip = route.gateway.into();
     ping::once(ip).is_some()
         || ping::any_tcp(&[(ip, 80), (ip, 443), (ip, 53)], Duration::from_millis(1500))
@@ -168,7 +167,9 @@ pub fn full(cx: &Worker<DiagnosisStep>, route: Option<Route>) -> Result<Diagnosi
     });
     cx.check()?;
 
-    let of = |router: bool| readings.iter().filter(move |(r, _)| (r.target == Target::Router) == router).map(|(_, s)| *s);
+    let of = |router: bool| {
+        readings.iter().filter(move |(r, _)| (r.target == Target::Router) == router).map(|(_, s)| *s)
+    };
     let internet: Vec<_> = of(false).collect();
     let online = tcp || internet.iter().any(Stats::answered);
     let verdict = judge(&Facts {
@@ -333,7 +334,13 @@ mod tests {
 
     #[test]
     fn knows_when_public_dns_is_already_set() {
-        for (ip, public) in [("1.1.1.1", true), ("9.9.9.9", true), ("192.168.1.1", false), ("100.100.100.100", false), ("127.0.0.53", false)] {
+        for (ip, public) in [
+            ("1.1.1.1", true),
+            ("9.9.9.9", true),
+            ("192.168.1.1", false),
+            ("100.100.100.100", false),
+            ("127.0.0.53", false),
+        ] {
             assert_eq!(is_public_resolver(ip.parse().unwrap()), public, "{ip}");
         }
     }

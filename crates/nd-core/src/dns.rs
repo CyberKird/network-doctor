@@ -130,7 +130,8 @@ pub fn benchmark(cx: &Worker<DnsRow>) -> Result<Vec<DnsRow>, Error> {
     let current = in_use.iter().find(|s| s.is_ipv4()).or(in_use.first()).copied();
 
     let mut servers = PROVIDERS.to_vec();
-    servers.extend(current.filter(|c| !PROVIDERS.iter().any(|p| p.1 == *c)).map(|c| (DnsProvider::System, c)));
+    servers
+        .extend(current.filter(|c| !PROVIDERS.iter().any(|p| p.1 == *c)).map(|c| (DnsProvider::System, c)));
 
     let mut rows: Vec<DnsRow> = thread::scope(|s| {
         let threads: Vec<_> = servers
@@ -145,7 +146,8 @@ pub fn benchmark(cx: &Worker<DnsRow>) -> Result<Vec<DnsRow>, Error> {
                         }
                         times.push(ask(server, name, Duration::from_secs(2)));
                     }
-                    let row = DnsRow { provider, server, ms: median(times), current: Some(server) == current };
+                    let row =
+                        DnsRow { provider, server, ms: median(times), current: Some(server) == current };
                     cx.report(row);
                     row
                 })

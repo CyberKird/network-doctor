@@ -16,17 +16,34 @@ use crate::{
 pub enum Op {
     FlushDns,
     /// None renews every adapter, for when there is no connection to single one out.
-    RenewIp { iface: Option<u32> },
+    RenewIp {
+        iface: Option<u32>,
+    },
     /// By `Iface::id`. None restarts every physical adapter that is switched on.
-    Restart { adapter: Option<String> },
-    SetEnabled { adapter: String, on: bool },
-    PublicDns { adapter: String, iface: u32, v6: bool },
-    AutomaticDns { adapter: String, iface: u32 },
+    Restart {
+        adapter: Option<String>,
+    },
+    SetEnabled {
+        adapter: String,
+        on: bool,
+    },
+    PublicDns {
+        adapter: String,
+        iface: u32,
+        v6: bool,
+    },
+    AutomaticDns {
+        adapter: String,
+        iface: u32,
+    },
     ResetWinsock,
     ResetNetwork,
     RestartService,
     /// Writes driver settings, then restarts the adapter once.
-    Configure { adapter: String, changes: Vec<Change> },
+    Configure {
+        adapter: String,
+        changes: Vec<Change>,
+    },
 }
 
 /// Every tool, on every system, mildest first.
@@ -68,7 +85,9 @@ fn op_for(id: ToolId, route: Option<Route>, interfaces: &[Iface]) -> Result<Op, 
         ToolId::ResetWinsock if cfg!(windows) => Op::ResetWinsock,
         ToolId::ResetNetwork if cfg!(windows) => Op::ResetNetwork,
         ToolId::RestartService if !cfg!(windows) => Op::RestartService,
-        ToolId::ResetWinsock | ToolId::ResetNetwork | ToolId::RestartService => return Err(Error::Unsupported),
+        ToolId::ResetWinsock | ToolId::ResetNetwork | ToolId::RestartService => {
+            return Err(Error::Unsupported);
+        }
     })
 }
 
@@ -127,6 +146,7 @@ mod tests {
             gateways: vec![],
             dns: vec![],
             dhcp: Some(dhcp),
+            link_bps: None,
         }
     }
 
@@ -152,7 +172,10 @@ mod tests {
     #[test]
     fn a_fixed_address_has_nothing_to_renew() {
         let route = Route { iface: 2, gateway: Ipv4Addr::new(192, 168, 0, 1), metric: 1, tunnel: false };
-        assert_eq!(op_for(ToolId::RenewIp, Some(route), &[iface(2, "a", false, "10.0.0.2")]), Err(Error::NothingToDo));
+        assert_eq!(
+            op_for(ToolId::RenewIp, Some(route), &[iface(2, "a", false, "10.0.0.2")]),
+            Err(Error::NothingToDo)
+        );
     }
 
     struct Fake {

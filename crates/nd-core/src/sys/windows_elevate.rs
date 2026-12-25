@@ -16,7 +16,7 @@ use windows_sys::Win32::{
         Threading::{GetExitCodeProcess, WaitForSingleObject},
     },
     UI::{
-        Shell::{SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
+        Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
         WindowsAndMessaging::SW_HIDE,
     },
 };
@@ -136,13 +136,40 @@ pub fn apply(op: &Op) -> Result<BoostOutcome, Error> {
         Op::Restart { adapter: None } => restart_all()?,
         Op::SetEnabled { adapter, on } => find(adapter)?.set_enabled(*on)?,
         Op::PublicDns { iface, v6, .. } => {
-            for (family, servers) in [("ipv4", public_servers(false)), ("ipv6", public_servers(true).split_off(2))] {
+            for (family, servers) in
+                [("ipv4", public_servers(false)), ("ipv6", public_servers(true).split_off(2))]
+            {
                 if family == "ipv6" && !v6 {
                     continue;
                 }
                 let index = iface.to_string();
-                program("netsh.exe", &["interface", family, "set", "dnsservers", &index, "static", &servers[0], "primary", "validate=no"])?;
-                program("netsh.exe", &["interface", family, "add", "dnsservers", &index, &servers[1], "index=2", "validate=no"])?;
+                program(
+                    "netsh.exe",
+                    &[
+                        "interface",
+                        family,
+                        "set",
+                        "dnsservers",
+                        &index,
+                        "static",
+                        &servers[0],
+                        "primary",
+                        "validate=no",
+                    ],
+                )?;
+                program(
+                    "netsh.exe",
+                    &[
+                        "interface",
+                        family,
+                        "add",
+                        "dnsservers",
+                        &index,
+                        &servers[1],
+                        "index=2",
+                        "validate=no",
+                    ],
+                )?;
             }
             let _ = program("ipconfig.exe", &["/flushdns"]);
         }
@@ -252,7 +279,9 @@ mod tests {
     #[test]
     fn results_survive_the_exit_code() {
         let outcome = |changed, refused| Ok(BoostOutcome { changed, refused });
-        for r in [outcome(0, 0), outcome(4, 0), outcome(3, 2), Err(Error::Refused), Err(Error::AdapterMissing)] {
+        for r in
+            [outcome(0, 0), outcome(4, 0), outcome(3, 2), Err(Error::Refused), Err(Error::AdapterMissing)]
+        {
             assert_eq!(from_code(to_code(r) as u32), r);
         }
         // Killed, crashed or blocked by an antivirus.

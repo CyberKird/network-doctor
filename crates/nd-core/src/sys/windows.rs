@@ -15,7 +15,9 @@ use windows_sys::{
             IpHelper::*,
             Ndis::{IfOperStatusUp, NET_LUID_LH},
         },
-        Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6, SOCKADDR_INET},
+        Networking::WinSock::{
+            AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6, SOCKADDR_INET,
+        },
         System::Threading::CREATE_NO_WINDOW,
     },
     core::PWSTR,
@@ -138,11 +140,15 @@ unsafe fn read_interfaces(mut p: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Iface> {
                 gateways: Vec::new(),
                 dns: Vec::new(),
                 dhcp: Some(a.Anonymous2.Flags & IP_ADAPTER_DHCP_ENABLED != 0),
+                // All ones means the driver does not know.
+                link_bps: Some(a.TransmitLinkSpeed).filter(|s| (1..u64::MAX).contains(s)),
             };
             let mut u = a.FirstUnicastAddress;
             while let Some(x) = u.as_ref() {
                 u = x.Next;
-                iface.addresses.extend(from_sockaddr(x.Address.lpSockaddr).map(|ip| (ip, x.OnLinkPrefixLength)));
+                iface
+                    .addresses
+                    .extend(from_sockaddr(x.Address.lpSockaddr).map(|ip| (ip, x.OnLinkPrefixLength)));
             }
             let mut g = a.FirstGatewayAddress;
             while let Some(x) = g.as_ref() {
@@ -256,8 +262,13 @@ impl Drop for IcmpHandle {
 /// One ping. Needs no administrator rights.
 pub fn echo(to: IpAddr, hop_limit: Option<u8>, timeout: Duration) -> Echo {
     const DATA: [u8; 32] = *b"network-doctor network-doctor 32";
-    let options =
-        IP_OPTION_INFORMATION { Ttl: hop_limit.unwrap_or(128), Tos: 0, Flags: 0, OptionsSize: 0, OptionsData: null_mut() };
+    let options = IP_OPTION_INFORMATION {
+        Ttl: hop_limit.unwrap_or(128),
+        Tos: 0,
+        Flags: 0,
+        OptionsSize: 0,
+        OptionsData: null_mut(),
+    };
     // Room for the reply, the echoed data and an ICMP error, aligned for the structures.
     let mut reply = [0u64; 32];
     let reply_size = size_of_val(&reply) as u32;
@@ -366,6 +377,14 @@ impl Drop for NetworkWatch {
     }
 }
 
+/// Whether numbers are written 1,5 here.
+pub fn decimal_comma() -> bool {
+    use windows_sys::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SDECIMAL};
+    let mut sign = [0u16; 8];
+    unsafe { GetLocaleInfoEx(null(), LOCALE_SDECIMAL, sign.as_mut_ptr(), sign.len() as i32) };
+    sign[0] == u16::from(b',')
+}
+
 pub fn is_admin() -> bool {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
@@ -396,7 +415,9 @@ pub fn dns_servers() -> Vec<IpAddr> {
     let route = default_route();
     let mut interfaces = interfaces();
     // A VPN brings its own servers, and those win while it is up.
-    interfaces.sort_by_key(|i| (i.kind != IfaceKind::Tunnel || i.gateways.is_empty(), route.is_none_or(|r| r.iface != i.index)));
+    interfaces.sort_by_key(|i| {
+        (i.kind != IfaceKind::Tunnel || i.gateways.is_empty(), route.is_none_or(|r| r.iface != i.index))
+    });
     interfaces.into_iter().find(|i| !i.dns.is_empty()).map(|i| i.dns).unwrap_or_default()
 }
 

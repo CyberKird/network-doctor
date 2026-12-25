@@ -224,7 +224,11 @@ mod tests {
         let plan = plan(&german());
         assert_eq!(
             plan,
-            [change("*EEE", Some("0")), change("*SelectiveSuspend", Some("0")), change("*ReceiveBuffers", Some("512"))]
+            [
+                change("*EEE", Some("0")),
+                change("*SelectiveSuspend", Some("0")),
+                change("*ReceiveBuffers", Some("512"))
+            ]
         );
         assert!(plan.iter().all(|c| is_known(&c.keyword)));
         assert!(!is_known("DriverDesc") && !is_known("*SpeedDuplex"));
@@ -246,7 +250,11 @@ mod tests {
         // Not set before means removed on revert, not frozen at today's default.
         assert_eq!(
             first,
-            [change("*EEE", Some("1")), change("*SelectiveSuspend", Some("1")), change("*ReceiveBuffers", None)]
+            [
+                change("*EEE", Some("1")),
+                change("*SelectiveSuspend", Some("1")),
+                change("*ReceiveBuffers", None)
+            ]
         );
         let mut boosted = params.clone();
         boosted[0].current = Some("0".into());

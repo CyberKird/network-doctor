@@ -69,8 +69,10 @@ impl Meter {
 fn download(agent: &Agent, meter: &Meter) -> Result<(), Error> {
     let mut buffer = vec![0; 64 * 1024];
     while !meter.stopped() {
-        let response =
-            agent.get(format!("{SPEED_HOST}/__down?bytes={REQUEST}")).call().map_err(|e| http::failure(&e))?;
+        let response = agent
+            .get(format!("{SPEED_HOST}/__down?bytes={REQUEST}"))
+            .call()
+            .map_err(|e| http::failure(&e))?;
         if response.status() != 200 {
             return Err(http::status_error(response.status().as_u16()));
         }
@@ -315,7 +317,9 @@ mod tests {
 
     #[test]
     fn grades() {
-        for (ms, g) in [(0.0, Grade::APlus), (5.0, Grade::A), (38.0, Grade::B), (199.0, Grade::C), (900.0, Grade::F)] {
+        for (ms, g) in
+            [(0.0, Grade::APlus), (5.0, Grade::A), (38.0, Grade::B), (199.0, Grade::C), (900.0, Grade::F)]
+        {
             assert_eq!(grade(ms), g);
         }
     }
@@ -323,7 +327,9 @@ mod tests {
     fn watched(prepare: impl FnOnce(&Meter), dead: bool) -> Result<f32, Error> {
         let meter = Arc::new(Meter::default());
         prepare(&meter);
-        crate::job::block_on(crate::job::spawn("t", move |cx| watch(cx, SpeedPhase::Download, &meter, || dead)))
+        crate::job::block_on(crate::job::spawn("t", move |cx| {
+            watch(cx, SpeedPhase::Download, &meter, || dead)
+        }))
     }
 
     #[test]

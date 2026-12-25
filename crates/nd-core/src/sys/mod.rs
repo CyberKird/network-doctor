@@ -45,6 +45,7 @@ pub struct Iface {
     pub gateways: Vec<IpAddr>,
     pub dns: Vec<IpAddr>,
     pub dhcp: Option<bool>,
+    pub link_bps: Option<u64>,
 }
 
 impl Iface {
@@ -153,6 +154,7 @@ mod tests {
             gateways: vec![],
             dns: vec![],
             dhcp: None,
+            link_bps: None,
         };
         assert!(iface(&["192.168.0.2", "2a00:1450::1"]).has_public_v6());
         assert!(!iface(&["fd7a:115c::1", "fe80::1"]).has_public_v6());

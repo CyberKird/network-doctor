@@ -78,7 +78,7 @@ To test this change with a real version 4 installer, pack any small program with
 
 Version 4 looks there for `latest-linux.yml` and `latest-mac.yml` in every new release, and shows an
 error if they are missing. `packaging/legacy` holds the ones from 4.2.1, which tell a 4.2.1 that it is
-up to date. A 4.2.0 is offered 4.2.1 but cannot download it from here; the README links to it.
+up to date. Their file names start with `../v4.2.1/`, so an older one downloads it from that release.
 
 ## Signing
 

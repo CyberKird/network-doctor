@@ -267,6 +267,8 @@ impl Shell {
                     .role(Role::Button)
                     .aria_label(name)
                     .window_control_area(area)
+                    // Or Windows gets the answer of the drag area below, and the click moves nothing.
+                    .occlude()
                     .flex()
                     .items_center()
                     .justify_center()

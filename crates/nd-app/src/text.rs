@@ -56,17 +56,40 @@ pub fn ms(value: f32, lang: Lang) -> String {
     if value < 10.0 && value.fract() >= 0.05 { number(value, 1, lang) } else { number(value, 0, lang) }
 }
 
-pub fn mbps(value: f32, lang: Lang) -> String {
-    number(value, if value < 100.0 { 1 } else { 0 }, lang)
+/// A speed in megabits, in the unit that shows it best. A slow line is never "0".
+pub fn speed(mbps: f32, lang: Lang) -> (String, &'static str) {
+    let kbps = mbps * 1000.0;
+    if mbps >= 99.95 {
+        (number(mbps, 0, lang), "Mb/s")
+    } else if mbps >= 0.995 {
+        (number(mbps, 1, lang), "Mb/s")
+    } else if kbps >= 99.5 {
+        let text = number(mbps, 2, lang);
+        // "0.1" reads better than "0.10".
+        (text.strip_suffix('0').map_or(text.clone(), Into::into), "Mb/s")
+    } else if kbps >= 0.95 {
+        (number(kbps, 0, lang), "kb/s")
+    } else if mbps > 0.0 {
+        (lang.pick("under 1", "sub 1").into(), "kb/s")
+    } else {
+        ("0".into(), "Mb/s")
+    }
+}
+
+pub fn speed_text(mbps: f32, lang: Lang) -> String {
+    let (number, unit) = speed(mbps, lang);
+    format!("{number} {unit}")
 }
 
 pub fn data(bytes: u64, lang: Lang) -> String {
-    let mb = bytes as f32 / 1e6;
-    if mb >= 1000.0 {
-        format!("{} GB", number(mb / 1000.0, 1, lang))
-    } else {
-        format!("{} MB", number(mb, 0, lang))
-    }
+    let (value, decimals, unit) = match bytes as f64 {
+        b if b >= 999.5e6 => (b / 1e9, 1, "GB"),
+        b if b >= 9.95e6 => (b / 1e6, 0, "MB"),
+        b if b >= 999.5e3 => (b / 1e6, 1, "MB"),
+        b if b >= 1e3 => (b / 1e3, 0, "KB"),
+        b => (b, 0, "B"),
+    };
+    format!("{} {unit}", number(value as f32, decimals, lang))
 }
 
 pub fn clock(at: Millis) -> String {
@@ -193,6 +216,7 @@ pub fn error(error: Error, lang: Lang) -> &'static str {
         AdapterMissing => ("The adapter is no longer there. Refresh the list.", "Adaptorul nu mai e conectat. Reîmprospătează lista."),
         NothingToDo => ("The driver is already set for performance.", "Driverul e deja setat pentru performanță."),
         Refused => ("The driver refused the changes. Nothing was modified.", "Driverul a refuzat schimbările. Nu s-a modificat nimic."),
+        Offline => ("There is no internet right now.", "Acum nu e internet."),
         NoAnswer => ("The server cannot be reached. Check the connection and try again.", "Serverul nu poate fi contactat. Verifică conexiunea și încearcă din nou."),
         TooManyRequests => ("Too many tests in a row. Try again in a few minutes.", "Prea multe teste la rând. Încearcă din nou peste câteva minute."),
         ServerError => ("The server has a problem. Try again later.", "Serverul are o problemă. Încearcă mai târziu."),
@@ -570,10 +594,35 @@ mod tests {
         assert_eq!(ms(0.7, Lang::Ro), "0,7");
         assert_eq!(ms(0.7, Lang::En), "0.7");
         assert_eq!(ms(12.4, Lang::Ro), "12");
-        assert_eq!(mbps(93.24, Lang::Ro), "93,2");
-        assert_eq!(mbps(412.6, Lang::En), "413");
+        assert_eq!(speed_text(93.24, Lang::Ro), "93,2 Mb/s");
+        assert_eq!(speed_text(412.6, Lang::En), "413 Mb/s");
         assert_eq!(duration(3_600_000 + 720_000, Lang::Ro), "1 h 12 min");
         assert_eq!(duration(45_000, Lang::Ro), "45 de secunde");
+    }
+
+    #[test]
+    fn slow_lines_never_read_as_zero() {
+        for (mbps, text) in [
+            (0.9, "0,9 Mb/s"),
+            (0.25, "0,25 Mb/s"),
+            (0.1, "0,1 Mb/s"),
+            (0.0999, "0,1 Mb/s"),
+            (0.05, "50 kb/s"),
+            (0.0012, "1 kb/s"),
+            (0.0001, "sub 1 kb/s"),
+            (0.999, "1,0 Mb/s"),
+        ] {
+            assert_eq!(speed_text(mbps, Lang::Ro), text);
+        }
+        for i in 1..20_000 {
+            let mbps = i as f32 * 0.0001;
+            let (number, _) = speed(mbps, Lang::En);
+            assert!(!matches!(number.as_str(), "0" | "0.0" | "0.00"), "{mbps} became {number}");
+        }
+        assert_eq!(data(12_300, Lang::Ro), "12 KB");
+        assert_eq!(data(400, Lang::Ro), "400 B");
+        assert_eq!(data(1_260_000, Lang::Ro), "1,3 MB");
+        assert_eq!(data(500_000_000, Lang::Ro), "500 MB");
     }
 
     #[test]

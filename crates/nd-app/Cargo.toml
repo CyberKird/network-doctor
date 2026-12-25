@@ -11,6 +11,7 @@ nd-core = { path = "../nd-core" }
 gpui = { path = "../../vendor/gpui/crates/gpui" }
 gpui_platform = { path = "../../vendor/gpui/crates/gpui_platform" }
 anyhow = "1"
+async-channel = "2"
 bytemuck = { version = "1", features = ["derive"] }
 glam = { version = "0.30", features = ["bytemuck"] }
 serde = { version = "1", features = ["derive"] }
@@ -20,6 +21,7 @@ unicode-segmentation = "1"
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",
     "Win32_Graphics_Dxgi",

@@ -85,7 +85,6 @@ impl Spring {
 /// Counts frames for the performance report.
 #[derive(Default)]
 pub struct FrameLog {
-    pub intervals: Vec<f32>,
     pub costs: Vec<f32>,
     pub on: bool,
 }
@@ -219,6 +218,24 @@ impl Stage {
         }
     }
 
+    /// The colors changed.
+    pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.wake(window, cx);
+        cx.notify();
+    }
+
+    /// How many times the 3D was drawn.
+    pub fn painted(&self) -> u64 {
+        #[cfg(windows)]
+        return self.painter.painted();
+        #[cfg(not(windows))]
+        0
+    }
+
+    pub fn is_idle(&self) -> bool {
+        self.flights.is_empty()
+    }
+
     pub fn release(&self) {
         #[cfg(windows)]
         self.painter.release();
@@ -234,6 +251,11 @@ impl Stage {
         }
         let x = (event.position.x - bounds.center().x) / bounds.size.width;
         let y = (event.position.y - bounds.center().y) / bounds.size.height;
+        self.look_at(x, y, window, cx);
+    }
+
+    /// Turns the table a little, `x` and `y` from -0.5 to 0.5.
+    pub fn look_at(&mut self, x: f32, y: f32, window: &mut Window, cx: &mut Context<Self>) {
         self.yaw.target = -x * 0.1;
         self.pitch.target = y * 0.05;
         self.wake(window, cx);
@@ -286,9 +308,6 @@ impl Stage {
         let interval = self.last.map(|last| (now - last).as_secs_f32() * 1000.0);
         self.last = Some(now);
         if let Some(interval) = interval {
-            if self.log.on {
-                self.log.intervals.push(interval);
-            }
             self.measure(interval, refresh, cx);
         }
         // Without a previous frame, one refresh is the best guess. A long stall must not make
@@ -343,10 +362,9 @@ impl Stage {
         if let Some(flow) = self.flow {
             moving = true;
             self.spawn_in -= dt;
-            // More packets for a faster line, on a scale that suits 5 and 1000 Mb/s alike.
-            let density = (flow.mbps.max(1.0).log10() / 3.0).clamp(0.0, 1.1);
+            let ease = flow_ease(flow.mbps);
             if self.spawn_in <= 0.0 && flow.mbps > 0.0 && self.flights.len() < 24 {
-                self.spawn_in = 0.42 - 0.34 * density;
+                self.spawn_in = 1.3 * (0.06_f32).powf(ease);
                 let (at, direction) = if flow.down { (3.0, -1.0) } else { (0.0, 1.0) };
                 self.flights.push(Flight {
                     packet: Packet { at, strength: 0.0, health: Health::Good, direction },
@@ -357,6 +375,8 @@ impl Stage {
             }
         }
 
+        // On a slow line the packets crawl too.
+        let pace = self.flow.map_or(PACE, |flow| PACE * (0.22 + 0.9 * flow_ease(flow.mbps)));
         let mut arrived = 0.0;
         for flight in &mut self.flights {
             let packet = &mut flight.packet;
@@ -365,7 +385,7 @@ impl Stage {
                 continue;
             }
             packet.strength = (packet.strength + dt / 0.12).min(1.0);
-            packet.at += packet.direction * PACE * dt;
+            packet.at += packet.direction * pace * dt;
             let done = (packet.at - flight.until) * packet.direction >= 0.0;
             if done {
                 packet.at = flight.until;
@@ -409,6 +429,12 @@ impl Stage {
     }
 }
 
+/// 0 at 10 kb/s, 1 at a gigabit. Every tenfold step looks the same size, so 0.05, 0.5 and 5 Mb/s
+/// are told apart just like 50 and 500.
+fn flow_ease(mbps: f32) -> f32 {
+    ((mbps.max(1e-4).log10() + 2.0) / 5.0).clamp(0.0, 1.0)
+}
+
 fn machine(window: &Window, cx: &App) -> Machine {
     let gpu = window.gpu_specs();
     Machine {
@@ -445,5 +471,17 @@ impl Render for Stage {
             div().into_any_element()
         };
         div().id("map").size_full().on_mouse_move(cx.listener(Self::look)).child(picture)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slow_and_fast_lines_look_different_over_the_whole_range() {
+        let steps = [0.02, 0.05, 0.1, 0.5, 2.0, 10.0, 50.0, 200.0, 900.0].map(flow_ease);
+        assert!(steps.windows(2).all(|s| s[1] - s[0] > 0.05), "{steps:?}");
+        assert!(steps[0] > 0.0 && steps[8] < 1.0);
     }
 }

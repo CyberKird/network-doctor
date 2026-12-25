@@ -3,7 +3,16 @@
 #[cfg(windows)]
 mod imp {
     use windows::Win32::{
+        Foundation::FILETIME,
         Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1},
+        System::{
+            ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX},
+            Threading::{
+                GetCurrentProcess, GetCurrentThread, GetProcessTimes, SetThreadPriority,
+                THREAD_PRIORITY_ABOVE_NORMAL,
+            },
+        },
+        Globalization::GetUserDefaultLocaleName,
         UI::WindowsAndMessaging::{
             GetSystemMetrics, SM_REMOTESESSION, SPI_GETCLIENTAREAANIMATION,
             SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
@@ -24,6 +33,56 @@ mod imp {
                 .and_then(|adapter| adapter.GetDesc1())
                 .map_or(0, |desc| desc.DedicatedVideoMemory as u64)
         }
+    }
+
+    /// The thread that draws goes first when the computer is busy; the rest of the process does
+    /// not, so background work never slows down other programs.
+    pub fn keep_frames_on_time() {
+        // SAFETY: the pseudo handle of the current thread needs no closing.
+        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL).ok() };
+    }
+
+    /// Like "ro-RO".
+    pub fn locale() -> String {
+        let mut name = [0u16; 85];
+        // SAFETY: the buffer has the documented maximum length.
+        let length = unsafe { GetUserDefaultLocaleName(&mut name) };
+        String::from_utf16_lossy(&name[..(length.max(1) - 1) as usize])
+    }
+
+    fn process_times() -> [u64; 4] {
+        let mut times = [FILETIME::default(); 4];
+        let [created, exited, kernel, user] = &mut times;
+        // SAFETY: all four outputs are valid for the call.
+        unsafe { GetProcessTimes(GetCurrentProcess(), created, exited, kernel, user).ok() };
+        times.map(|t| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime))
+    }
+
+    /// Processor time used so far.
+    pub fn cpu_ms() -> f64 {
+        let [.., kernel, user] = process_times();
+        (kernel + user) as f64 / 1e4
+    }
+
+    /// From the start of the process to `at`.
+    pub fn since_start_ms(at: std::time::Instant) -> f64 {
+        const EPOCH: u64 = 116_444_736_000_000_000;
+        let started = process_times()[0].saturating_sub(EPOCH) as f64 / 1e4;
+        super::unix_ms() - at.elapsed().as_secs_f64() * 1000.0 - started
+    }
+
+    pub fn private_mb() -> f64 {
+        let mut memory = PROCESS_MEMORY_COUNTERS_EX::default();
+        let size = size_of_val(&memory) as u32;
+        // SAFETY: the extended structure starts with the basic one, and its size is passed.
+        unsafe {
+            let _ = K32GetProcessMemoryInfo(
+                GetCurrentProcess(),
+                (&raw mut memory).cast::<PROCESS_MEMORY_COUNTERS>(),
+                size,
+            );
+        }
+        memory.PrivateUsage as f64 / 1e6
     }
 
     /// "Show animations in Windows".
@@ -55,6 +114,30 @@ mod imp {
     pub fn reduce_motion() -> bool {
         false
     }
+
+    pub fn keep_frames_on_time() {}
+
+    pub fn locale() -> String {
+        std::env::var("LC_ALL").or_else(|_| std::env::var("LANG")).unwrap_or_default()
+    }
+
+    pub fn cpu_ms() -> f64 {
+        0.0
+    }
+
+    pub fn since_start_ms(_: std::time::Instant) -> f64 {
+        0.0
+    }
+
+    pub fn private_mb() -> f64 {
+        0.0
+    }
 }
 
 pub use imp::*;
+
+pub fn unix_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |t| t.as_secs_f64() * 1000.0)
+}

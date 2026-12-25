@@ -229,7 +229,7 @@ pub(super) mod tests {
     use super::*;
 
     /// Every triangle must face the way its normals point, or it disappears when culled.
-    fn check_winding(mesh: &Mesh) {
+    pub fn check_winding(mesh: &Mesh) {
         for t in mesh.indices.chunks_exact(3) {
             let [a, b, c] = [t[0], t[1], t[2]].map(|i| mesh.vertices[i as usize]);
             let face = (Vec3::from(b.pos) - Vec3::from(a.pos)).cross(Vec3::from(c.pos) - Vec3::from(a.pos));

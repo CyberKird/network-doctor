@@ -2813,6 +2813,7 @@ name = "network-doctor"
 version = "5.0.0"
 dependencies = [
  "anyhow",
+ "async-channel",
  "bytemuck",
  "embed-resource",
  "glam",

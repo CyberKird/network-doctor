@@ -284,6 +284,10 @@ impl Render for Chart {
                     .left(px(0.))
                     .top(gpui::relative(place))
                     .mt(px(if place == 0.0 { 8. } else { -AXIS * 0.5 + 6. }))
+                    // Readable also where the line runs through it.
+                    .pr(px(5.))
+                    .rounded(px(4.))
+                    .bg(t.panel.opacity(0.85))
                     .text_size(px(12.5))
                     .text_color(t.dim)
                     .child(figures(scale(value)))

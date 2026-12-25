@@ -2693,6 +2693,13 @@ dependencies = [
 [[package]]
 name = "nd-core"
 version = "5.0.0"
+dependencies = [
+ "async-channel",
+ "futures-channel",
+ "jiff",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "ndk-sys"

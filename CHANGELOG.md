@@ -1,6 +1,6 @@
 # Changelog
 
-## 5.0.0 (not released yet)
+## 5.0.0 (2026-12-25)
 
 Rewritten from scratch as a native Windows app. The download shrinks from about 100 MB to a
 fraction of that, because it no longer carries a browser.

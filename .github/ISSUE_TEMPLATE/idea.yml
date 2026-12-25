@@ -1,0 +1,15 @@
+name: Idea
+description: Something the app could do
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem would it solve?
+      description: The situation you were in matters more than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What do you have in mind?
